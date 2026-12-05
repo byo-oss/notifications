@@ -361,9 +361,11 @@ export type {
   PushResponse,
   PushTransport,
 } from "./push/transport";
+export type { NotificationTypeEntry } from "./catalog";
 export type {
   DeliveryStatus,
   Notification,
   NotificationDelivery,
+  NotificationPreference,
   PushSubscriptionRow,
 } from "./schema";

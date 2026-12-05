@@ -54,7 +54,7 @@ export const inboxClient = () => {
       "/inbox/mark-read": "POST",
       "/inbox/mark-seen": "POST",
       "/inbox/mark-all-read": "POST",
-      // notification preferences, present when the server sets inbox({ types })
+      // notification preferences: always present; PREFERENCES_DISABLED without inbox({ types })
       "/inbox/preferences": "GET",
       "/inbox/preferences/set": "POST",
       // web push, present when the server sets inbox({ webPush })
