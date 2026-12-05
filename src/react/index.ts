@@ -22,6 +22,7 @@ export {
   type NotificationPreferencesData,
   type NotificationPreferenceType,
   type PreferencesFetchClient,
+  type UseNotificationPreferencesOptions,
   useNotificationPreferences,
 } from "./use-notification-preferences";
 export { type UseSeenOnViewOptions, useSeenOnView } from "./use-seen-on-view";

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useId } from "react";
+import { Fragment, useId, useRef } from "react";
 import {
   type NotificationPreferenceType,
   type PreferencesFetchClient,
@@ -29,6 +29,14 @@ export type NotificationPreferencesLabels = {
   typeLabel?: (type: string) => string | undefined;
   /** Override a category's heading. */
   categoryLabel?: (category: string) => string | undefined;
+  /** Override the catalog's description for a type. */
+  descriptionLabel?: (type: string) => string | undefined;
+  /** The checkbox name for one cell. Receives the type's display name and the channel's. */
+  cellLabel?: (typeName: string, channelName: string) => string;
+  /** The reset button's name. Receives the type's display name. */
+  resetLabel?: (typeName: string) => string;
+  /** The note on a required type. Receives its `requiredReason`. Default: `required` plus the reason. */
+  requiredNote?: (reason: string | undefined) => string;
 };
 
 export const defaultNotificationPreferencesLabels: NotificationPreferencesLabels =
@@ -68,6 +76,8 @@ export type NotificationPreferencesProps = {
     defaultRow: ReactNode,
   ) => ReactNode;
   classNames?: NotificationPreferencesClassNames;
+  /** Same as `classNames.root`; both apply. */
+  className?: string;
 };
 
 const join = (...parts: (string | undefined)[]) =>
@@ -78,16 +88,23 @@ export function NotificationPreferences({
   labels: overrides,
   renderRow,
   classNames = {},
+  className,
 }: NotificationPreferencesProps) {
   const labels = { ...defaultNotificationPreferencesLabels, ...overrides };
   const { data, isLoading, error, set } = useNotificationPreferences(client);
   const baseId = useId();
+  const sectionRef = useRef<HTMLElement>(null);
+  const retiredHeadingRef = useRef<HTMLHeadingElement>(null);
 
   const typeName = (entry: NotificationPreferenceType) =>
     labels.typeLabel?.(entry.type) ?? entry.label;
 
   const live = (
-    <div role="status" aria-live="polite" className="sr-only">
+    <div
+      role="status"
+      aria-live="polite"
+      className={error ? "text-sm text-destructive" : undefined}
+    >
       {error ? (data ? labels.saveError : labels.loadError) : ""}
     </div>
   );
@@ -95,8 +112,10 @@ export function NotificationPreferences({
   if (!data) {
     return (
       <section
+        ref={sectionRef}
         aria-label={labels.title}
-        className={join("text-foreground", classNames.root)}
+        tabIndex={-1}
+        className={join("text-foreground", classNames.root, className)}
       >
         {isLoading ? (
           <p className="text-sm text-muted-foreground">{labels.loading}</p>
@@ -118,10 +137,15 @@ export function NotificationPreferences({
     groups.set(key, [...(groups.get(key) ?? []), entry]);
   }
 
+  // Ids come from list positions: a type string may hold characters an id can't.
   const row = (entry: NotificationPreferenceType) => {
     const name = typeName(entry);
     const inAppOn = entry.channels.inApp?.enabled ?? true;
-    const noteId = `${baseId}-${entry.type}-note`;
+    const at = data.types.indexOf(entry);
+    const noteId = `${baseId}-${at}-note`;
+    const requiredId = `${baseId}-${at}-required`;
+    const description =
+      labels.descriptionLabel?.(entry.type) ?? entry.description;
     const defaultRow = (
       <tr
         key={entry.type}
@@ -129,15 +153,14 @@ export function NotificationPreferences({
       >
         <th scope="row" className="py-2 pr-4 text-left font-normal">
           <div className="text-sm font-medium">{name}</div>
-          {entry.description ? (
-            <div className="text-xs text-muted-foreground">
-              {entry.description}
-            </div>
+          {description ? (
+            <div className="text-xs text-muted-foreground">{description}</div>
           ) : null}
           {entry.required ? (
-            <div className="text-xs text-muted-foreground">
-              {labels.required}
-              {entry.requiredReason ? `: ${entry.requiredReason}` : ""}
+            <div id={requiredId} className="text-xs text-muted-foreground">
+              {labels.requiredNote
+                ? labels.requiredNote(entry.requiredReason)
+                : `${labels.required}${entry.requiredReason ? `: ${entry.requiredReason}` : ""}`}
             </div>
           ) : null}
           {!inAppOn && !entry.required ? (
@@ -167,8 +190,18 @@ export function NotificationPreferences({
             >
               <input
                 type="checkbox"
-                aria-label={`${name}: ${labels.channel(channel)}`}
-                aria-describedby={blockedByInApp ? noteId : undefined}
+                aria-label={
+                  labels.cellLabel
+                    ? labels.cellLabel(name, labels.channel(channel))
+                    : `${name}: ${labels.channel(channel)}`
+                }
+                aria-describedby={
+                  blockedByInApp
+                    ? noteId
+                    : entry.required
+                      ? requiredId
+                      : undefined
+                }
                 checked={state.enabled}
                 disabled={entry.required || blockedByInApp}
                 onChange={(event) =>
@@ -204,25 +237,43 @@ export function NotificationPreferences({
 
   return (
     <section
+      ref={sectionRef}
       aria-label={labels.title}
-      className={join("text-foreground", classNames.root)}
+      tabIndex={-1}
+      className={join("text-foreground", classNames.root, className)}
     >
-      {[...groups].map(([category, entries]) => (
+      {[...groups].map(([category, entries], index) => (
         <div key={category} className={join("mb-6", classNames.group)}>
-          <h3 className="mb-2 text-sm font-semibold">
+          <h3
+            id={`${baseId}-group-${index}`}
+            className="mb-2 text-sm font-semibold"
+          >
             {category
               ? (labels.categoryLabel?.(category) ?? category)
               : labels.uncategorized}
           </h3>
-          <table className="w-full">
+          <table
+            className="w-full"
+            aria-labelledby={`${baseId}-group-${index}`}
+          >
             {head}
-            <tbody>{entries.map(row)}</tbody>
+            <tbody>
+              {entries.map((entry) => (
+                <Fragment key={entry.type}>{row(entry)}</Fragment>
+              ))}
+            </tbody>
           </table>
         </div>
       ))}
       {retired.length > 0 ? (
         <div className={join("mb-6", classNames.group)}>
-          <h3 className="mb-2 text-sm font-semibold">{labels.retiredGroup}</h3>
+          <h3
+            ref={retiredHeadingRef}
+            tabIndex={-1}
+            className="mb-2 text-sm font-semibold"
+          >
+            {labels.retiredGroup}
+          </h3>
           <ul>
             {retired.map((entry) => (
               <li
@@ -235,12 +286,21 @@ export function NotificationPreferences({
                 <span className="text-sm">{typeName(entry)}</span>
                 <button
                   type="button"
-                  aria-label={`${labels.reset}: ${typeName(entry)}`}
+                  aria-label={
+                    labels.resetLabel
+                      ? labels.resetLabel(typeName(entry))
+                      : `${labels.reset}: ${typeName(entry)}`
+                  }
                   className={join(
                     "rounded-md px-2 py-1 text-sm hover:bg-accent",
                     classNames.cell,
                   )}
                   onClick={() => {
+                    // The row is about to disappear; keep focus on something that stays.
+                    (retired.length > 1
+                      ? retiredHeadingRef.current
+                      : sectionRef.current
+                    )?.focus();
                     for (const [channel, state] of Object.entries(
                       entry.channels,
                     )) {

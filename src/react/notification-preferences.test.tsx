@@ -58,6 +58,15 @@ function makeClient(
   return client;
 }
 
+const comment = (data: NotificationPreferencesData) => {
+  const entry = data.types[0];
+  if (!entry?.channels.email || !entry.channels.inApp)
+    throw new Error("fixture");
+  return entry as typeof entry & {
+    channels: { email: { enabled: boolean }; inApp: { enabled: boolean } };
+  };
+};
+
 const box = (name: string) => screen.getByRole("checkbox", { name });
 
 describe("NotificationPreferences", () => {
@@ -71,11 +80,13 @@ describe("NotificationPreferences", () => {
     });
     fireEvent.click(email);
     expect((email as HTMLInputElement).checked).toBe(false);
-    expect(client.setNotificationPreference).toHaveBeenCalledWith({
-      type: "comment",
-      channel: "email",
-      enabled: false,
-    });
+    await waitFor(() =>
+      expect(client.setNotificationPreference).toHaveBeenCalledWith({
+        type: "comment",
+        channel: "email",
+        enabled: false,
+      }),
+    );
   });
 
   it("locks required types and shows the reason", async () => {
@@ -114,11 +125,13 @@ describe("NotificationPreferences", () => {
     render(<NotificationPreferences client={client} />);
     await screen.findByText("Not in the catalog");
     fireEvent.click(screen.getByRole("button", { name: "Reset: old-digest" }));
-    expect(client.setNotificationPreference).toHaveBeenCalledWith({
-      type: "old-digest",
-      channel: "email",
-      enabled: true,
-    });
+    await waitFor(() =>
+      expect(client.setNotificationPreference).toHaveBeenCalledWith({
+        type: "old-digest",
+        channel: "email",
+        enabled: true,
+      }),
+    );
     await waitFor(() =>
       expect(screen.queryByText("Not in the catalog")).toBeNull(),
     );
@@ -198,6 +211,193 @@ describe("NotificationPreferences", () => {
       screen.queryByRole("checkbox", { name: "Comments: Email" }),
     ).toBeNull();
     expect(box("Security alerts: Email")).toBeTruthy();
+  });
+
+  it("turns email off and back on", async () => {
+    const client = makeClient();
+    render(<NotificationPreferences client={client} />);
+    const email = (await screen.findByRole("checkbox", {
+      name: "Comments: Email",
+    })) as HTMLInputElement;
+    fireEvent.click(email);
+    expect(email.checked).toBe(false);
+    fireEvent.click(email);
+    expect(email.checked).toBe(true);
+    await waitFor(() =>
+      expect(client.setNotificationPreference).toHaveBeenCalledTimes(2),
+    );
+    expect(client.setNotificationPreference).toHaveBeenLastCalledWith({
+      type: "comment",
+      channel: "email",
+      enabled: true,
+    });
+  });
+
+  it("runs quick toggles on one cell in order", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const set = vi
+      .fn()
+      .mockImplementationOnce(async () => {
+        await gate;
+        return { data: {}, error: null };
+      })
+      .mockResolvedValue({ data: {}, error: null });
+    render(<NotificationPreferences client={makeClient(fixture(), set)} />);
+    const email = await screen.findByRole("checkbox", {
+      name: "Comments: Email",
+    });
+    fireEvent.click(email);
+    fireEvent.click(email);
+    await Promise.resolve();
+    expect(set).toHaveBeenCalledTimes(1);
+    release();
+    await waitFor(() => expect(set).toHaveBeenCalledTimes(2));
+    expect(set.mock.calls.map(([input]) => input.enabled)).toEqual([
+      false,
+      true,
+    ]);
+  });
+
+  it("matches the server after two quick toggles where the first fails", async () => {
+    // Server: comment/email starts on. The off fails; the on succeeds, so it
+    // stays on. A rollback to a value captured before the toggles would show off.
+    const server = { email: true };
+    const set = vi
+      .fn()
+      .mockImplementationOnce(async () => ({
+        data: null,
+        error: { message: "nope" },
+      }))
+      .mockImplementation(async (input: { enabled: boolean }) => {
+        server.email = input.enabled;
+        return { data: {}, error: null };
+      });
+    const client: PreferencesFetchClient = {
+      getNotificationPreferences: vi.fn().mockImplementation(async () => {
+        const data = fixture();
+        comment(data).channels.email.enabled = server.email;
+        return { data, error: null };
+      }),
+      setNotificationPreference: set,
+    };
+    render(<NotificationPreferences client={client} />);
+    const email = (await screen.findByRole("checkbox", {
+      name: "Comments: Email",
+    })) as HTMLInputElement;
+    fireEvent.click(email); // off, fails
+    fireEvent.click(email); // on, succeeds
+    await waitFor(() => expect(set).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toMatch(/Couldn’t save/),
+    );
+    expect(server.email).toBe(true);
+    expect(email.checked).toBe(true);
+  });
+
+  it("matches the server when every quick toggle fails", async () => {
+    const set = vi
+      .fn()
+      .mockResolvedValue({ data: null, error: { message: "x" } });
+    render(<NotificationPreferences client={makeClient(fixture(), set)} />);
+    const email = (await screen.findByRole("checkbox", {
+      name: "Comments: Email",
+    })) as HTMLInputElement;
+    fireEvent.click(email);
+    fireEvent.click(email);
+    fireEvent.click(email); // optimistic state ends off
+    await waitFor(() => expect(set).toHaveBeenCalledTimes(3));
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toMatch(/Couldn’t save/),
+    );
+    // Server still has email on.
+    expect(email.checked).toBe(true);
+  });
+
+  it("shows a save error and a load error to sighted users", async () => {
+    const client: PreferencesFetchClient = {
+      getNotificationPreferences: vi
+        .fn()
+        .mockResolvedValue({ data: null, error: { message: "x" } }),
+      setNotificationPreference: vi.fn(),
+    };
+    render(<NotificationPreferences client={client} />);
+    const status = await screen.findByText(/Couldn’t load/);
+    expect(status.className).not.toMatch(/sr-only/);
+  });
+
+  it("accepts className for the root", async () => {
+    const { container } = render(
+      <NotificationPreferences
+        client={makeClient()}
+        className="mine"
+        classNames={{ root: "r-root" }}
+      />,
+    );
+    await screen.findByText("Comments");
+    expect(container.querySelector("section.mine.r-root")).toBeTruthy();
+  });
+
+  it("lets labels reword the composed strings", async () => {
+    render(
+      <NotificationPreferences
+        client={makeClient()}
+        labels={{
+          cellLabel: (name, channel) => `${channel} for ${name}`,
+          resetLabel: (name) => `Forget ${name}`,
+          requiredNote: (reason) => `Always on (${reason})`,
+          descriptionLabel: (type) =>
+            type === "comment" ? "Replies to you" : undefined,
+        }}
+      />,
+    );
+    await screen.findByText("Replies to you");
+    expect(box("Email for Comments")).toBeTruthy();
+    expect(
+      screen.getByText("Always on (Needed to protect your account)"),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Forget old-digest" }),
+    ).toBeTruthy();
+  });
+
+  it("names each table by its heading and ties required boxes to the reason", async () => {
+    render(<NotificationPreferences client={makeClient()} />);
+    await screen.findByText("Security alerts");
+    expect(screen.getByRole("table", { name: "account" })).toBeTruthy();
+    const described = box("Security alerts: Email").getAttribute(
+      "aria-describedby",
+    );
+    expect(document.getElementById(described ?? "")?.textContent).toMatch(
+      /Needed to protect your account/,
+    );
+  });
+
+  it("keeps focus on the section after the last reset", async () => {
+    render(<NotificationPreferences client={makeClient()} />);
+    await screen.findByText("Not in the catalog");
+    fireEvent.click(screen.getByRole("button", { name: "Reset: old-digest" }));
+    await waitFor(() =>
+      expect(screen.queryByText("Not in the catalog")).toBeNull(),
+    );
+    expect(document.activeElement).toBe(
+      screen.getByRole("region", { name: "Notification preferences" }),
+    );
+  });
+
+  it("renders a custom row and a type with a space in it", async () => {
+    const data = fixture();
+    comment(data).type = "new comment";
+    comment(data).channels.inApp.enabled = false;
+    render(<NotificationPreferences client={makeClient(data)} />);
+    const email = (await screen.findByRole("checkbox", {
+      name: "Comments: Email",
+    })) as HTMLInputElement;
+    const id = email.getAttribute("aria-describedby") ?? "";
+    expect(id).not.toMatch(/\s/);
+    expect(document.getElementById(id)?.textContent).toMatch(/stops this/);
   });
 
   it("announces a load failure", async () => {

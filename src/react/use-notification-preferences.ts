@@ -67,7 +67,16 @@ const setCell = (
   ),
 });
 
-export function useNotificationPreferences(client: PreferencesFetchClient) {
+export type UseNotificationPreferencesOptions = {
+  /** Refetch when the tab becomes visible again, unless a save is in flight. @default true */
+  refreshOnFocus?: boolean;
+};
+
+export function useNotificationPreferences(
+  client: PreferencesFetchClient,
+  options: UseNotificationPreferencesOptions = {},
+) {
+  const { refreshOnFocus = true } = options;
   const [data, setData] = useState<NotificationPreferencesData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
@@ -75,62 +84,89 @@ export function useNotificationPreferences(client: PreferencesFetchClient) {
   const clientRef = useRef(client);
   clientRef.current = client;
   const mountedRef = useRef(true);
-  const dataRef = useRef(data);
-  dataRef.current = data;
+  // Writes to one cell run in order: the server's off is two round trips and
+  // its on is one, so overlapping requests can land out of order.
+  const queues = useRef(new Map<string, Promise<void>>());
+  const pending = useRef(0);
+  const failed = useRef(false);
+  const errorRef = useRef<unknown>(null);
+
+  const load = useCallback(async (initial: boolean) => {
+    try {
+      const res = await clientRef.current.getNotificationPreferences();
+      if (!mountedRef.current) return;
+      if (res.data) setData(res.data);
+      else setError(() => res.error);
+    } catch (reason) {
+      if (mountedRef.current) setError(() => reason);
+    } finally {
+      if (initial && mountedRef.current) setIsLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     mountedRef.current = true;
-    let cancelled = false;
-    clientRef.current
-      .getNotificationPreferences()
-      .then((res) => {
-        if (cancelled) return;
-        if (res.data) setData(res.data);
-        else setError(() => res.error);
-      })
-      .catch((reason: unknown) => {
-        if (!cancelled) setError(() => reason);
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoading(false);
-      });
+    void load(true);
     return () => {
-      cancelled = true;
       mountedRef.current = false;
     };
-  }, []);
+  }, [load]);
+
+  useEffect(() => {
+    if (!refreshOnFocus) return;
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && pending.current === 0) {
+        void load(false);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [refreshOnFocus, load]);
 
   /**
-   * Turns one type on or off on one channel. The change shows at once and is
-   * rolled back, with `error` set, when the server refuses it. Never throws.
+   * Turns one type on or off on one channel. The change shows at once. When
+   * the server refuses it, `error` is set and, once every queued save has
+   * settled, the server's state is fetched again: the screen then shows what
+   * is stored, whatever order the saves failed in. Never throws.
    * Turning a retired entry's channel on clears its stored opt-out.
    */
   const set = useCallback(
-    async (type: string, channel: string, enabled: boolean) => {
-      const previous = dataRef.current?.types.find((t) => t.type === type)
-        ?.channels[channel]?.enabled;
+    (type: string, channel: string, enabled: boolean): Promise<void> => {
       setData((current) =>
         current ? setCell(current, type, channel, enabled) : current,
       );
       setError(null);
-      try {
-        const res = await clientRef.current.setNotificationPreference({
-          type,
-          channel,
-          enabled,
-        });
-        if (res.error) throw res.error;
-      } catch (reason) {
-        if (!mountedRef.current) return;
-        setError(() => reason);
-        setData((current) =>
-          current && previous !== undefined
-            ? setCell(current, type, channel, previous)
-            : current,
-        );
-      }
+      const key = `${type}|${channel}`;
+      pending.current += 1;
+      const run = (queues.current.get(key) ?? Promise.resolve()).then(
+        async () => {
+          try {
+            const res = await clientRef.current.setNotificationPreference({
+              type,
+              channel,
+              enabled,
+            });
+            if (res.error) throw res.error;
+          } catch (reason) {
+            failed.current = true;
+            errorRef.current = reason;
+            if (mountedRef.current) setError(() => reason);
+          }
+        },
+      );
+      queues.current.set(key, run);
+      return run.then(async () => {
+        pending.current -= 1;
+        if (queues.current.get(key) === run) queues.current.delete(key);
+        if (pending.current === 0 && failed.current) {
+          failed.current = false;
+          const reason = errorRef.current;
+          await load(false);
+          if (mountedRef.current) setError(() => reason);
+        }
+      });
     },
-    [],
+    [load],
   );
 
   return { data, isLoading, error, set };
