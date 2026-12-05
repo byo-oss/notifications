@@ -9,6 +9,7 @@ import { findManyIn, IN_CHUNK } from "./adapter";
 import { type ResolvedTypeEntry, ruleFor, rulesFor } from "./catalog";
 import { deliveryFailed, emit } from "./events";
 import { isPermanent } from "./permanent";
+import { prefetchOptOuts } from "./preferences/store";
 import type {
   InboxPresence,
   Notification,
@@ -412,7 +413,7 @@ async function attemptDeliveries(
   if (deliveries.length === 0) return result;
 
   // batchSize may exceed findMany's default 100 rows and D1's 100 parameters
-  const [notifications, users] = await Promise.all([
+  const [notifications, users, optOuts] = await Promise.all([
     findManyIn<Notification>(context.adapter, {
       model: "notification",
       field: "id",
@@ -423,6 +424,12 @@ async function attemptDeliveries(
       field: "id",
       values: deliveries.map((d) => d.userId),
     }),
+    options.preferences
+      ? prefetchOptOuts(
+          context.adapter,
+          deliveries.map((d) => d.userId),
+        )
+      : new Map<string, Set<string>>(),
   ]);
   const notificationsById = new Map(notifications.map((n) => [n.id, n]));
   const usersById = new Map(users.map((u) => [u.id, u]));
@@ -447,6 +454,7 @@ async function attemptDeliveries(
             delivery,
             notificationsById.get(delivery.notificationId),
             usersById.get(delivery.userId),
+            optOuts.get(delivery.userId),
             options,
           );
           if (outcome) result[outcome]++;
@@ -462,6 +470,8 @@ async function attemptDelivery(
   delivery: NotificationDelivery,
   notification: Notification | undefined,
   user: User | undefined,
+  /** The user's opt-outs, as `${type}\u0000${channel}`. */
+  optOuts: Set<string> | undefined,
   options: ResolvedDeliveryOptions,
 ): Promise<"sent" | "skipped" | "retrying" | "failed" | null> {
   const now = new Date();
@@ -515,6 +525,16 @@ async function attemptDelivery(
       ],
     });
     if (recent) return skip("throttled");
+  }
+  // an inApp opt-out turns the type off everywhere, so it also stops a
+  // delayed send scheduled before the user turned it off
+  if (
+    optOuts &&
+    options.catalog.get(delivery.type)?.required !== true &&
+    (optOuts.has(`${delivery.type}\u0000${delivery.channel}`) ||
+      optOuts.has(`${delivery.type}\u0000inApp`))
+  ) {
+    return skip("preference");
   }
   if (
     options.shouldDeliver &&
