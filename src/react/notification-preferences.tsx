@@ -91,7 +91,8 @@ export function NotificationPreferences({
   className,
 }: NotificationPreferencesProps) {
   const labels = { ...defaultNotificationPreferencesLabels, ...overrides };
-  const { data, isLoading, error, set } = useNotificationPreferences(client);
+  const { data, isLoading, errorKind, set } =
+    useNotificationPreferences(client);
   const baseId = useId();
   const sectionRef = useRef<HTMLElement>(null);
   const retiredHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -103,9 +104,13 @@ export function NotificationPreferences({
     <div
       role="status"
       aria-live="polite"
-      className={error ? "text-sm text-destructive" : undefined}
+      className={errorKind ? "text-sm text-destructive" : undefined}
     >
-      {error ? (data ? labels.saveError : labels.loadError) : ""}
+      {errorKind === "save"
+        ? labels.saveError
+        : errorKind === "load"
+          ? labels.loadError
+          : ""}
     </div>
   );
 

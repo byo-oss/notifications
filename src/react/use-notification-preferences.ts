@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 type ChannelState = { enabled: boolean; effective: boolean };
 
@@ -72,14 +72,43 @@ export type UseNotificationPreferencesOptions = {
   refreshOnFocus?: boolean;
 };
 
+/** What `error` came from: loading the preferences, or saving a change. */
+export type NotificationPreferencesErrorKind = "load" | "save";
+
+type Failure = {
+  kind: NotificationPreferencesErrorKind;
+  reason: unknown;
+  /** How many saves had started when it happened. */
+  afterWrites: number;
+};
+
+/** A cell's newest unsettled write, shown over the confirmed value. */
+type PendingWrite = {
+  type: string;
+  channel: string;
+  enabled: boolean;
+  write: number;
+};
+
+/**
+ * A refetch's job decides what its failure means. `focus` shows a load error.
+ * `afterFailedSave` keeps the save error: the change is already undone locally.
+ */
+type LoadMode = "initial" | "focus" | "afterFailedSave";
+
 export function useNotificationPreferences(
   client: PreferencesFetchClient,
   options: UseNotificationPreferencesOptions = {},
 ) {
   const { refreshOnFocus = true } = options;
-  const [data, setData] = useState<NotificationPreferencesData | null>(null);
+  // The server's last word: the last load, plus each save it accepted since.
+  const [confirmed, setConfirmed] =
+    useState<NotificationPreferencesData | null>(null);
+  const [pendingWrites, setPendingWrites] = useState<
+    ReadonlyMap<string, PendingWrite>
+  >(new Map());
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<unknown>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
 
   const clientRef = useRef(client);
   clientRef.current = client;
@@ -87,26 +116,41 @@ export function useNotificationPreferences(
   // Writes to one cell run in order: the server's off is two round trips and
   // its on is one, so overlapping requests can land out of order.
   const queues = useRef(new Map<string, Promise<void>>());
-  const pending = useRef(0);
-  const failed = useRef(false);
-  const errorRef = useRef<unknown>(null);
+  // Saves started so far. A background load that sees it move while its GET is
+  // in flight drops its response: it may predate the save.
+  const writes = useRef(0);
+  const unsettled = useRef(0);
+  const failedSinceRefetch = useRef(false);
 
-  const load = useCallback(async (initial: boolean) => {
+  const load = useCallback(async (mode: LoadMode) => {
+    const started = writes.current;
+    let res: Awaited<
+      ReturnType<PreferencesFetchClient["getNotificationPreferences"]>
+    >;
     try {
-      const res = await clientRef.current.getNotificationPreferences();
-      if (!mountedRef.current) return;
-      if (res.data) setData(res.data);
-      else setError(() => res.error);
+      res = await clientRef.current.getNotificationPreferences();
     } catch (reason) {
-      if (mountedRef.current) setError(() => reason);
-    } finally {
-      if (initial && mountedRef.current) setIsLoading(false);
+      res = { data: null, error: reason };
+    }
+    if (!mountedRef.current) return;
+    if (mode === "initial") setIsLoading(false);
+    else if (writes.current !== started) return;
+    const { data, error } = res;
+    if (data) {
+      setConfirmed(data);
+      setFailure((current) => (current?.kind === "load" ? null : current));
+    } else if (mode !== "afterFailedSave") {
+      setFailure({
+        kind: "load",
+        reason: error ?? new Error("Load failed"),
+        afterWrites: started,
+      });
     }
   }, []);
 
   useEffect(() => {
     mountedRef.current = true;
-    void load(true);
+    void load("initial");
     return () => {
       mountedRef.current = false;
     };
@@ -115,8 +159,8 @@ export function useNotificationPreferences(
   useEffect(() => {
     if (!refreshOnFocus) return;
     const onVisible = () => {
-      if (document.visibilityState === "visible" && pending.current === 0) {
-        void load(false);
+      if (document.visibilityState === "visible" && unsettled.current === 0) {
+        void load("focus");
       }
     };
     document.addEventListener("visibilitychange", onVisible);
@@ -125,49 +169,85 @@ export function useNotificationPreferences(
 
   /**
    * Turns one type on or off on one channel. The change shows at once. When
-   * the server refuses it, `error` is set and, once every queued save has
-   * settled, the server's state is fetched again: the screen then shows what
-   * is stored, whatever order the saves failed in. Never throws.
+   * the server refuses it, the cell goes back to the value the server last
+   * confirmed and `error` is set; once every queued save has settled, the
+   * preferences are fetched again. A later save that succeeds clears that
+   * error. Never throws.
    * Turning a retired entry's channel on clears its stored opt-out.
    */
   const set = useCallback(
     (type: string, channel: string, enabled: boolean): Promise<void> => {
-      setData((current) =>
-        current ? setCell(current, type, channel, enabled) : current,
-      );
-      setError(null);
+      writes.current += 1;
+      const write = writes.current;
       const key = `${type}|${channel}`;
-      pending.current += 1;
+      unsettled.current += 1;
+      setPendingWrites((current) =>
+        new Map(current).set(key, { type, channel, enabled, write }),
+      );
       const run = (queues.current.get(key) ?? Promise.resolve()).then(
         async () => {
+          let failed = false;
+          let reason: unknown = null;
           try {
             const res = await clientRef.current.setNotificationPreference({
               type,
               channel,
               enabled,
             });
-            if (res.error) throw res.error;
-          } catch (reason) {
-            failed.current = true;
-            errorRef.current = reason;
-            if (mountedRef.current) setError(() => reason);
+            failed = Boolean(res.error);
+            reason = res.error;
+          } catch (thrown) {
+            failed = true;
+            reason = thrown ?? new Error("Save failed");
           }
+          if (!mountedRef.current) return;
+          if (failed) {
+            failedSinceRefetch.current = true;
+            setFailure({ kind: "save", reason, afterWrites: writes.current });
+          } else {
+            setConfirmed((current) =>
+              current ? setCell(current, type, channel, enabled) : current,
+            );
+            // Only a failure seen before this save started is stale.
+            setFailure((current) =>
+              current && current.afterWrites < write ? null : current,
+            );
+          }
+          setPendingWrites((current) => {
+            if (current.get(key)?.write !== write) return current;
+            const next = new Map(current);
+            next.delete(key);
+            return next;
+          });
         },
       );
       queues.current.set(key, run);
       return run.then(async () => {
-        pending.current -= 1;
+        unsettled.current -= 1;
         if (queues.current.get(key) === run) queues.current.delete(key);
-        if (pending.current === 0 && failed.current) {
-          failed.current = false;
-          const reason = errorRef.current;
-          await load(false);
-          if (mountedRef.current) setError(() => reason);
+        if (unsettled.current === 0 && failedSinceRefetch.current) {
+          failedSinceRefetch.current = false;
+          await load("afterFailedSave");
         }
       });
     },
     [load],
   );
 
-  return { data, isLoading, error, set };
+  const data = useMemo(() => {
+    if (!confirmed) return null;
+    let shown = confirmed;
+    for (const { type, channel, enabled } of pendingWrites.values()) {
+      shown = setCell(shown, type, channel, enabled);
+    }
+    return shown;
+  }, [confirmed, pendingWrites]);
+
+  return {
+    data,
+    isLoading,
+    error: failure?.reason ?? null,
+    errorKind: failure?.kind ?? null,
+    set,
+  };
 }

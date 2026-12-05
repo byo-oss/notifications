@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -68,6 +69,17 @@ const comment = (data: NotificationPreferencesData) => {
 };
 
 const box = (name: string) => screen.getByRole("checkbox", { name });
+
+const returnToTab = () => {
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    get: () => "visible",
+  });
+  document.dispatchEvent(new Event("visibilitychange"));
+};
+
+/** Lets every settled promise's callbacks, and the renders they cause, run. */
+const flush = () => act(async () => {});
 
 describe("NotificationPreferences", () => {
   afterEach(cleanup);
@@ -317,6 +329,18 @@ describe("NotificationPreferences", () => {
   });
 
   it("shows a save error and a load error to sighted users", async () => {
+    const saving = makeClient(
+      fixture(),
+      vi.fn().mockResolvedValue({ data: null, error: { message: "x" } }),
+    );
+    render(<NotificationPreferences client={saving} />);
+    fireEvent.click(
+      await screen.findByRole("checkbox", { name: "Comments: Email" }),
+    );
+    const saveStatus = await screen.findByText(/Couldn’t save/);
+    expect(saveStatus.className).not.toMatch(/sr-only/);
+    cleanup();
+
     const client: PreferencesFetchClient = {
       getNotificationPreferences: vi
         .fn()
@@ -326,6 +350,112 @@ describe("NotificationPreferences", () => {
     render(<NotificationPreferences client={client} />);
     const status = await screen.findByText(/Couldn’t load/);
     expect(status.className).not.toMatch(/sr-only/);
+  });
+
+  it("undoes a failed save when the refetch fails too", async () => {
+    // Offline: the save and the refetch after it both fail.
+    const get = vi
+      .fn()
+      .mockResolvedValueOnce({ data: fixture(), error: null })
+      .mockRejectedValue(new Error("offline"));
+    const client: PreferencesFetchClient = {
+      getNotificationPreferences: get,
+      setNotificationPreference: vi
+        .fn()
+        .mockRejectedValue(new Error("offline")),
+    };
+    render(<NotificationPreferences client={client} />);
+    const email = (await screen.findByRole("checkbox", {
+      name: "Comments: Email",
+    })) as HTMLInputElement;
+    fireEvent.click(email);
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+    await flush();
+    expect(email.checked).toBe(true);
+    expect(screen.getByRole("status").textContent).toMatch(/Couldn’t save/);
+  });
+
+  it("keeps a click made while a focus refetch is in flight", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const get = vi
+      .fn()
+      .mockResolvedValueOnce({ data: fixture(), error: null })
+      .mockImplementationOnce(async () => {
+        await gate;
+        return { data: fixture(), error: null }; // read before the click: email on
+      });
+    const set = vi.fn().mockResolvedValue({ data: {}, error: null });
+    render(
+      <NotificationPreferences
+        client={{
+          getNotificationPreferences: get,
+          setNotificationPreference: set,
+        }}
+      />,
+    );
+    const email = (await screen.findByRole("checkbox", {
+      name: "Comments: Email",
+    })) as HTMLInputElement;
+    returnToTab();
+    expect(get).toHaveBeenCalledTimes(2);
+    fireEvent.click(email);
+    await waitFor(() => expect(set).toHaveBeenCalledTimes(1));
+    await flush(); // the save has landed
+    release();
+    await flush(); // the stale read has landed
+    expect(email.checked).toBe(false);
+  });
+
+  it("clears the save error once a later save succeeds", async () => {
+    const get = vi.fn().mockResolvedValue({ data: fixture(), error: null });
+    const set = vi
+      .fn()
+      .mockResolvedValueOnce({ data: null, error: { message: "nope" } })
+      .mockResolvedValue({ data: {}, error: null });
+    render(
+      <NotificationPreferences
+        client={{
+          getNotificationPreferences: get,
+          setNotificationPreference: set,
+        }}
+      />,
+    );
+    const email = (await screen.findByRole("checkbox", {
+      name: "Comments: Email",
+    })) as HTMLInputElement;
+    fireEvent.click(email);
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+    await flush();
+    expect(screen.getByRole("status").textContent).toMatch(/Couldn’t save/);
+    fireEvent.click(email);
+    await waitFor(() => expect(set).toHaveBeenCalledTimes(2));
+    await flush();
+    expect(email.checked).toBe(false);
+    expect(screen.getByRole("status").textContent).toBe("");
+  });
+
+  it("shows the load error when a focus refetch fails", async () => {
+    const get = vi
+      .fn()
+      .mockResolvedValueOnce({ data: fixture(), error: null })
+      .mockRejectedValue(new Error("offline"));
+    render(
+      <NotificationPreferences
+        client={{
+          getNotificationPreferences: get,
+          setNotificationPreference: vi.fn(),
+        }}
+      />,
+    );
+    await screen.findByRole("checkbox", { name: "Comments: Email" });
+    returnToTab();
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toMatch(/Couldn’t load/),
+    );
+    expect(box("Comments: Email")).toBeTruthy();
   });
 
   it("accepts className for the root", async () => {

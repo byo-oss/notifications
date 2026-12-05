@@ -20,6 +20,7 @@ export {
 } from "./use-inbox";
 export {
   type NotificationPreferencesData,
+  type NotificationPreferencesErrorKind,
   type NotificationPreferenceType,
   type PreferencesFetchClient,
   type UseNotificationPreferencesOptions,
