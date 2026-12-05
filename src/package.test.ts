@@ -14,7 +14,7 @@ describe("package.json", () => {
   };
 
   it("is 0.15 on the better-auth 1.7.16 baseline", () => {
-    expect(pkg.version).toBe("0.15.0-rc.3");
+    expect(pkg.version).toBe("0.15.0-rc.4");
     expect(pkg.peerDependencies?.["better-auth"]).toBe("^1.7.16");
     // emit imports @better-auth/core/context at runtime
     expect(pkg.peerDependencies?.["@better-auth/core"]).toBe("^1.7.16");
