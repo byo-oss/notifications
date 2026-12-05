@@ -78,6 +78,7 @@ await authClient.unsubscribeWebPush(sub); // POST /inbox/push/unsubscribe { endp
 ## Preferences (optional; inbox({ types }), 0.15 and later)
 
 inbox({ types: [{ type: "comment.reply", label: "Replies", description?, category?, required?, requiredReason?, rules: [{ channel: "email", ifUnreadAfter: { minutes: 15 } }] }] })
+// type of the catalog: import type { NotificationTypeEntry } from "@byo-oss/notifications"
 // without `types`: no notificationPreference table, nothing changes. Re-run migrate with `types` set in the config the CLI reads.
 // rules = the type's default delivery rules (same shape as routes). routes[type] overrides them. Omitted or [] = in-app only, and that beats routes["*"], which covers only types with no entry.
 // startup throws for: a type listed twice, "*", a notifications.* type, a rule naming an unknown channel, a channel twice in one type, a name over 191 characters. "inApp" is a reserved channel name once `types` is set.
@@ -92,7 +93,7 @@ auth.api.setNotificationPreference({ headers, body: { type, channel, enabled } }
 await exportNotificationPreferencesData(auth, { cursor?, limit: 500 }) // → { preferences: [{ userId, userEmail, type, channel, createdAt }], cursor }; loop until cursor is null; offset over id; no per-organization export; throws without `types`
 // React: <NotificationPreferences client={authClient} labels? renderRow?(entry, defaultRow) classNames?={{ root, group, row, cell }} />; const { data, isLoading, error, set } = useNotificationPreferences(authClient); set(type, channel, enabled) is optimistic, rolls back and sets error on failure, never throws. Labels: title, loading, saveError, loadError, required, uncategorized, retiredGroup, reset, inAppOffNote, channel(channel), typeLabel?(type), categoryLabel?(category); defaults in defaultNotificationPreferencesLabels.
 // cost with `types`: each notify runs one chunked in-app opt-out read; each delivery batch reads its preference rows once.
-// bridges: @byo-oss/support/notifications and @byo-oss/entitlements/notifications export catalog functions (spread into `types`) and event handlers (give to onEvent via createEventBus); both take `notify: (input) => auth.api.notify(input)` as a closure, since they are built before `auth` exists.
+// bridges: @byo-oss/support/notifications and @byo-oss/entitlements/notifications export catalog functions (spread into `types`) and event handlers; give each handler to the onEvent of the plugin that emits the events (support({ onEvent: supportNotificationHandler(...) }), entitlements({ onEvent: entitlementsNotificationHandler(...) })), never inbox({ onEvent }), which only receives notifications.* events. Both take `auth: (): AuthWithContext => auth` and `notify: (input): Promise<unknown> => auth.api.notify(input)` as annotated closures, since they are built before `auth` exists.
 
 ## Events (inbox({ onEvent }), after commit)
 

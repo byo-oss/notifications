@@ -17,9 +17,9 @@ The plugin adds endpoints to `auth.api`. Each one is one of two kinds: server-on
 Creates notifications. Pass `userId`, `organizationId`, or both.
 
 - `type` and `title` are required.
-- `userId` creates one row for that user.
+- `userId` creates one row for that user, or none if they turned in-app off for the type (with `types`).
 - `organizationId` alone fans out one row per member. Fan-out also takes `roles` and `excludeUserIds`.
-- `userId` with `organizationId` creates one row for that member, stamped with the org. The user must be a member.
+- `userId` with `organizationId` creates one row for that member, stamped with the org, or none if they turned in-app off for the type (with `types`). The user must be a member.
 - `body`, `href` and `data` (JSON) are optional.
 
 Returns `{ count, notifications }`.

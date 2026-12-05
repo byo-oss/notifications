@@ -48,7 +48,7 @@ For the `schema` option, see [Schema](/docs/notifications/schema).
 
 | Option | Type | Default | Meaning |
 |--------|------|---------|---------|
-| `types` | `NotificationTypeEntry[]` | `[]` | The type catalog: `{ type, label, description?, category?, required?, requiredReason?, rules? }`. Turns on [preferences](/docs/notifications/preferences), the `notificationPreference` table and two endpoints. `rules` are the type's default routes, and `routes[type]` overrides them |
+| `types` | `NotificationTypeEntry[]` (`import type { NotificationTypeEntry } from "@byo-oss/notifications"`) | `[]` | The type catalog: `{ type, label, description?, category?, required?, requiredReason?, rules? }`. Turns on [preferences](/docs/notifications/preferences), the `notificationPreference` table and two endpoints. `rules` are the type's default routes, and `routes[type]` overrides them |
 
 </Next>
 

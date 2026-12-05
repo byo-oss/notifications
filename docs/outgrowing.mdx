@@ -33,8 +33,8 @@ With `types`, you also have a catalog and per-user preferences to carry over:
 |------|-------|------|
 | `types[].type` | [workflow](https://docs.knock.app/concepts/workflows) key | `workflowId` |
 | `types[].category` | the PreferenceSet's `categories` key, when your workflows share that category | no direct equivalent; a per-workflow preference covers it |
-| `notificationPreference` rows (`exportNotificationPreferencesData`) | a user's [PreferenceSet](https://docs.knock.app/preferences/overview): `workflows[type]` set to `false` for a type, `channel_types[channel]` set to `false` for a channel | subscriber preferences for that workflow, with that channel off |
-| `channel: "inApp"` row | `channel_types.in_app` or the workflow's in-app step | the in-app channel in the workflow's subscriber preferences |
+| `notificationPreference` rows (`exportNotificationPreferencesData`) | a user's [PreferenceSet](https://docs.knock.app/preferences/overview): `workflows[type].channel_types[channel] = false` for a type-and-channel row | subscriber preferences for that workflow, with that channel off |
+| `channel: "inApp"` row | `workflows[type] = false` (Knock's in-app channel key is `in_app_feed`) | the workflow off for that subscriber |
 | `required: true` | no flag in the preference set. The closest is the workflow setting "Override recipient preferences" | a `critical` workflow |
 | `rules` (default routes) | the workflow's channel steps | the workflow's steps |
 

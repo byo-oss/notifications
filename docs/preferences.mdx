@@ -208,25 +208,39 @@ With `types` set, every `notify` runs one extra read for in-app opt-outs among i
 
 ## Bridges from other packages
 
-`@byo-oss/support/notifications` and `@byo-oss/entitlements/notifications` export a catalog function and an event handler each. You spread their catalogs into `types` and give their handlers to `onEvent`. This is the support composition:
+`@byo-oss/support/notifications` and `@byo-oss/entitlements/notifications` export a catalog function and an event handler each. You spread their catalogs into `types` and give each handler to the `onEvent` of the plugin that emits its events (`support()` or `entitlements()`). This is the support composition:
 
 ```ts nocheck
-// nocheck: needs @byo-oss/support and @byo-oss/core, which this package does not depend on
-import { createEventBus } from "@byo-oss/core";
+// nocheck: uses @byo-oss/support and @byo-oss/entitlements, which this repo doesn't install
+import { support } from "@byo-oss/support";
 import { supportNotificationHandler, supportNotificationTypes } from "@byo-oss/support/notifications";
+import { entitlements } from "@byo-oss/entitlements";
+import { entitlementsNotificationHandler, entitlementsNotificationTypes } from "@byo-oss/entitlements/notifications";
 
 export const auth = betterAuth({
   plugins: [
     inbox({
       channels: { email },
-      types: [...supportNotificationTypes({ emailChannel: "email" }), ...appTypes],
-      onEvent: createEventBus([
-        supportNotificationHandler({ auth: () => auth, notify: (input) => auth.api.notify(input) }),
-      ]),
+      types: [...supportNotificationTypes({ emailChannel: "email" }), ...entitlementsNotificationTypes({ emailChannel: "email" }), ...appTypes],
+    }),
+    support({
+      staffOrganizationId,
+      onEvent: supportNotificationHandler({
+        auth: (): AuthWithContext => auth,
+        notify: (input): Promise<unknown> => auth.api.notify(input),
+      }),
+    }),
+    entitlements({
+      onEvent: entitlementsNotificationHandler({
+        auth: (): AuthWithContext => auth,
+        notify: (input): Promise<unknown> => auth.api.notify(input),
+      }),
     }),
   ],
 });
 ```
+
+Each handler goes on the `onEvent` of the plugin that emits the events, not on `inbox({ onEvent })`, which only receives `notifications.*` events.
 
 Both `auth` and `notify` are closures, because the handler is built before `auth` exists.
 

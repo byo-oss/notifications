@@ -475,7 +475,7 @@ await runWithTransaction(adapter, work, {
 | `channels` | `Record<string, InboxChannel>` | `{}` | Delivery channels beyond the in-app inbox, by name |
 | `routes` | `Record<type, DeliveryRule[]>` | `{}` | Which channels each `type` goes to. `"*"` is the fallback; a type with no rule stays in-app |
 | `shouldDeliver` | `({ notification, user, channel }) => boolean \| Promise<boolean>` | | Return `false` to skip a delivery. With `types`, it runs after the preference check |
-| `types` | `{ type, label, description?, category?, required?, requiredReason?, rules? }[]` | `[]` | The type catalog. Turns on [preferences](#notification-preferences), the `notificationPreference` table and two endpoints. `rules` are a type's default routes; `routes[type]` overrides them |
+| `types` | `NotificationTypeEntry[]` (type import from `@byo-oss/notifications`) | `[]` | The type catalog. Turns on [preferences](#notification-preferences), the `notificationPreference` table and two endpoints. `rules` are a type's default routes; `routes[type]` overrides them |
 | `presenceWindow` | number (ms) | `120000` | How recently a user must have polled to count as in the app |
 | `maxAttempts` | number | `5` | Sends tried before a delivery is marked `failed` |
 | `batchSize` | number | `100` | Deliveries per `processDeliveries` call, an integer from 1 to 1000 |
@@ -665,7 +665,7 @@ index("notification_created_idx").on(table.createdAt)
 
 ## Upgrading to 0.15
 
-Additive for an app that doesn't pass `types`. With `types`, two behaviours change:
+Nothing to change for an app that doesn't pass `types`, though the `plugin.schema` type changes and two endpoints are always registered. With `types`, two behaviours change:
 
 - **One routing config (D-2).** A catalog entry's `rules` are its default delivery rules, and `routes[type]` overrides them. An entry with no `rules`, or `rules: []`, is in-app only, and that now beats `routes["*"]`, which covers only types without an entry. If you added a type to the catalog and relied on `routes["*"]` for it, copy the rules into the entry or `routes[type]`. Startup also rejects duplicates, unknown or repeated channels and names over 191 characters, and reserves the channel name `inApp`.
 - **In-app off means off everywhere (D-4).** If a user turns in-app off for a type that isn't required, `notify` creates nothing for them, so no delivery goes out on any channel. When everyone opted out it returns `{ count: 0, notifications: [] }`.
@@ -783,7 +783,7 @@ With `types`, the catalog and preferences map too:
 |------|-------|------|
 | `types[].type` | workflow key | `workflowId` |
 | `types[].category` | the PreferenceSet's `categories` | no direct equivalent |
-| `notificationPreference` rows (`exportNotificationPreferencesData`) | a user's [PreferenceSet](https://docs.knock.app/preferences/overview): `workflows[type]` or `channel_types[channel]` set to `false` | subscriber preferences for the workflow, channel off |
+| `notificationPreference` rows (`exportNotificationPreferencesData`) | a user's [PreferenceSet](https://docs.knock.app/preferences/overview): `workflows[type].channel_types[channel] = false` for a type-and-channel row; `workflows[type] = false` for an `inApp` row (Knock's in-app key is `in_app_feed`) | subscriber preferences for the workflow, channel off |
 | `required: true` | no flag; the nearest is the workflow's "Override recipient preferences" | a `critical` workflow |
 
 Only opt-outs are stored, and both tools treat an unset preference as on, so you export the rows and write them as `false`.
