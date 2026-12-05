@@ -244,6 +244,32 @@ describe("package.json", () => {
   });
 });
 
+describe("the built entries export the notification preference names", () => {
+  const require = createRequire(import.meta.url);
+
+  it.each(["index.js", "index.cjs"])(
+    "%s exports the data export and delete functions",
+    async (entry) => {
+      const mod = entry.endsWith(".cjs")
+        ? require(join(dist, entry))
+        : await import(pathToFile(entry));
+      expect(typeof mod.exportNotificationPreferencesData).toBe("function");
+      expect(typeof mod.deleteNotificationPreferences).toBe("function");
+    },
+  );
+
+  it.each(["react/index.js", "react/index.cjs"])(
+    "%s exports the preferences hook and component",
+    async (entry) => {
+      const mod = entry.endsWith(".cjs")
+        ? require(join(dist, entry))
+        : await import(pathToFile(entry));
+      expect(typeof mod.useNotificationPreferences).toBe("function");
+      expect(typeof mod.NotificationPreferences).toBe("function");
+    },
+  );
+});
+
 describe("the built ./mailer entry", () => {
   it("loads in ESM and CJS and exports mailerChannel", async () => {
     const esm = await import(pathToFile("mailer.js"));
