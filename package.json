@@ -1,6 +1,6 @@
 {
   "name": "@byo-oss/notifications",
-  "version": "0.15.0-rc.2",
+  "version": "0.15.0-rc.3",
   "description": "In-app notifications for better-auth apps. One plugin, one migration, one component \u2014 notifications live in your database, addressed to your users.",
   "license": "MIT",
   "author": "Jarod Stewart",
