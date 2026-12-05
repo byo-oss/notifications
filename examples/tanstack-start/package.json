@@ -15,10 +15,13 @@
     "@tanstack/react-router": "^1.170.44",
     "@tanstack/react-start": "^1.169.2",
     "better-auth": "^1.7.16",
-    "@byo-oss/notifications": "^0.7.0",
+    "@byo-oss/notifications": "^0.15.0",
     "better-sqlite3": "^12.0.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
+  },
+  "overrides": {
+    "@byo-oss/notifications": "file:./.tarballs/byo-oss-notifications-0.15.0.tgz"
   },
   "devDependencies": {
     "@e2e-dev/web": "^0.15.0",

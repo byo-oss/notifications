@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { authClient } from "../lib/auth-client";
-import { notifyMe } from "../lib/notify";
+import { notifyComment, notifyMe } from "../lib/notify";
 
 export const Route = createFileRoute("/")({ component: Home });
 
@@ -68,6 +68,15 @@ function Actions() {
         }}
       >
         Send me a notification
+      </button>
+      <button
+        type="button"
+        onClick={async () => {
+          await notifyComment();
+          setSent((n) => n + 1);
+        }}
+      >
+        Send me a comment notification
       </button>
       {sent > 0 ? <p role="status">Sent {sent}</p> : null}
       <button type="button" onClick={() => authClient.signOut()}>

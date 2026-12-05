@@ -58,6 +58,7 @@ function RootLayout() {
         <nav style={{ display: "flex", gap: 12 }}>
           <Link to="/">Home</Link>
           <Link to="/settings">Settings</Link>
+          <Link to="/preferences">Preferences</Link>
         </nav>
         <div style={{ marginLeft: "auto", display: "flex", gap: 12 }}>
           {session ? (
