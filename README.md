@@ -325,7 +325,7 @@ export const auth = betterAuth({
 });
 ```
 
-**Keep the catalog in its own module.** Type it `NotificationTypeEntry<"email">[]`, a type import from the root. The generic is the union of your channel names, and it checks that each entry's `rules` only name channels you configured (`"push"` is always allowed). Without it the entries are checked against any string.
+**Keep the catalog in its own module.** Type it `NotificationTypeEntry<"email">[]`, a type import from the root. The generic is the union of your channel names, and it checks that each entry's `rules` only name channels you configured (the type always accepts `"push"`; the channel itself needs `webPush` at startup). Without it the entries are checked against any string.
 
 ```ts
 // notification-types.ts
@@ -582,7 +582,7 @@ testChannel(() => slackChannel({ fetch: fakeFetch }), {
 
 It checks that `deliver` resolves for full and minimal notifications and for relative and absolute links, doesn't change its input, and throws when the send fails, which is what makes a delivery retry. If your channel reports sends that can never succeed, pass `permanentlyFailing` too, and it checks that those throw a `PermanentDeliveryError`. `deliveryContext(overrides)` builds a sample context for your own tests. The built-in Wraps and push channels run the same suite. For web push, `fakePushTransport({ respond? })` records sends (`transport.sent`) and answers with a status, or a function of the request that returns one or throws; `fakePushSubscription()` is a browser's side: pass `device.toJSON()` to `subscribeWebPush` and `await device.decrypt(sent)` to read what arrived.
 
-**Away users.** An `ifUnreadAfter` email waits while the user's inbox polled in the last `presenceWindow`, and your own UI polls it. A test that clicks through the app and then expects an email will find the user present. `markAway(auth, userId)` deletes that user's presence row, so a delivery scheduled after it goes out on the next sweep, as if they had closed the app. Call it before the action that notifies: presence is read when the delivery is scheduled, so one already held back keeps waiting. It does nothing for a user with no row.
+**Away users.** An `ifUnreadAfter` email waits while the user's inbox polled in the last `presenceWindow`, and your own UI polls it (the bell does every 30 seconds while the tab is visible). A test that clicks through the app and then expects an email will find the user present. `markAway(auth, userId)` deletes that user's presence row, so a delivery scheduled after it is due at once, as if they had closed the app. It is sent inside `notify` when better-auth has a background task handler (see the sweep rules above), otherwise on the next sweep. Call it just before the action that notifies: any inbox poll after it, from a page that is still open, marks the user present again, and presence is read when the delivery is scheduled, so one already held back keeps waiting. It does nothing for a user with no row. Like the rest of `./testing`, it needs vitest and your `auth` instance in the test process. Against a running server, use `presenceWindow` or your own database helper.
 
 ```ts
 import { markAway } from "@byo-oss/notifications/testing";
@@ -597,7 +597,7 @@ declare function notify(): Promise<void>;
 // ...the test clicks through the app, then
 await markAway(auth, user.id);
 await notify();
-await auth.api.processDeliveries({}); // the sweep sends it now
+await auth.api.processDeliveries({}); // sends it now, unless notify already did
 ```
 
 To make nobody count as present in a whole test environment, set `presenceWindow: 0`.
@@ -702,7 +702,7 @@ index("notification_created_idx").on(table.createdAt)
 
 ## Upgrading to 0.15
 
-Nothing to change for an app that doesn't pass `types`, though the `plugin.schema` type changes and two endpoints are always registered. With `types`, two behaviours change:
+Nothing to change for an app that doesn't pass `types`, unless it allowlists or classifies plugin routes (below), though the `plugin.schema` type changes and two endpoints are always registered. With `types`, two behaviours change:
 
 - **One routing config (D-2).** A catalog entry's `rules` are its default delivery rules, and `routes[type]` overrides them. An entry with no `rules`, or `rules: []`, is in-app only, and that now beats `routes["*"]`, which covers only types without an entry. If you added a type to the catalog and relied on `routes["*"]` for it, copy the rules into the entry or `routes[type]`. Startup also rejects duplicates, unknown or repeated channels and names over 191 characters, and reserves the channel name `inApp`.
 - **In-app off means off everywhere (D-4).** If a user turns in-app off for a type that isn't required, `notify` creates nothing for them, so no delivery goes out on any channel. When everyone opted out it returns `{ count: 0, notifications: [] }`.

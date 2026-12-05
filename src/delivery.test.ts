@@ -223,6 +223,23 @@ describe("email if unread", () => {
     expect(await auth.api.processDeliveries({})).toMatchObject({ sent: 1 });
   });
 
+  it("counts nobody as present with presenceWindow 0, under a frozen clock", async () => {
+    const { email, options } = emailAfter15({ presenceWindow: 0 });
+    const auth = createTestAuth(options);
+    const alice = await signUpUser(auth, "alice@example.com");
+    // the poll stamps lastSeenAt at this same frozen instant
+    await auth.api.unreadCount({ headers: alice.headers, query: {} });
+    await auth.api.notify({
+      body: {
+        userId: alice.user.id,
+        type: "billing.payment_failed",
+        title: "x",
+      },
+    });
+    await auth.api.processDeliveries({});
+    expect(email.sent).toHaveLength(1);
+  });
+
   it("waits for an away user too when sendNowIfAway is false", async () => {
     const email = fakeChannel();
     const auth = createTestAuth({

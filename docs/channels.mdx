@@ -57,7 +57,7 @@ It checks that `deliver` resolves for full and minimal notifications and for rel
 
 ### Away users
 
-An `ifUnreadAfter` email waits while the user's inbox polled in the last `presenceWindow`, and your own UI polls it. A test that clicks through the app and then expects an email will find the user present. `markAway(auth, userId)` deletes that user's presence row, so a delivery scheduled after it goes out on the next sweep, as if they had closed the app. Call it before the action that notifies: presence is read when the delivery is scheduled, so one already held back keeps waiting. It does nothing for a user with no row.
+An `ifUnreadAfter` email waits while the user's inbox polled in the last `presenceWindow`, and your own UI polls it (the bell does every 30 seconds while the tab is visible). A test that clicks through the app and then expects an email will find the user present. `markAway(auth, userId)` deletes that user's presence row, so a delivery scheduled after it is due at once, as if they had closed the app. It is sent inside `notify` when better-auth has a background task handler (see [the sweep](/docs/notifications/email#run-the-sweep-on-a-schedule)), otherwise on the next sweep. Call it just before the action that notifies: any inbox poll after it, from a page that is still open, marks the user present again, and presence is read when the delivery is scheduled, so one already held back keeps waiting. It does nothing for a user with no row. Like the rest of `./testing`, it needs vitest and your `auth` instance in the test process. Against a running server, use `presenceWindow` or your own database helper.
 
 ```ts
 import { markAway } from "@byo-oss/notifications/testing";
@@ -72,7 +72,7 @@ declare function notify(): Promise<void>;
 // ...the test clicks through the app, then
 await markAway(auth, user.id);
 await notify();
-await auth.api.processDeliveries({}); // the sweep sends it now
+await auth.api.processDeliveries({}); // sends it now, unless notify already did
 ```
 
 To make nobody count as present in a whole test environment, set `presenceWindow: 0`.

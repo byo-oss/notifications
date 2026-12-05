@@ -150,9 +150,11 @@ export function useNotificationPreferences(
       }
       return;
     }
-    appliedLoad.current = id;
     const { data, error } = res;
     if (data) {
+      // only a success counts as applied: an older success that lands after a
+      // newer failure still shows the preferences
+      appliedLoad.current = id;
       setConfirmed(data);
       setFailure((current) => (current?.kind === "load" ? null : current));
     } else if (mode !== "afterFailedSave") {
@@ -187,8 +189,8 @@ export function useNotificationPreferences(
    * Turns one type on or off on one channel. The change shows at once. When
    * the server refuses it, the cell goes back to the value the server last
    * confirmed and `error` is set; once every queued save has settled, the
-   * preferences are fetched again. A later save that succeeds clears that
-   * error. Never throws.
+   * preferences are fetched again. Starting another save clears that error.
+   * Never throws.
    * Turning a retired entry's channel on clears its stored opt-out.
    */
   const set = useCallback(

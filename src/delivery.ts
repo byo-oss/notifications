@@ -192,16 +192,18 @@ export async function scheduleDeliveries(
   if (rules.length === 0) return;
 
   const now = new Date();
-  const present = rules.some(
-    (rule) => rule.ifUnreadAfter && rule.sendNowIfAway !== false,
-  )
-    ? await presentUserIds(
-        adapter,
-        [...new Set(notifications.map((n) => n.userId))],
-        options,
-        now,
-      )
-    : new Set<string>();
+  // presenceWindow 0 (or less) means nobody counts as present, even a user
+  // whose poll carries this same instant
+  const present =
+    options.presenceWindow > 0 &&
+    rules.some((rule) => rule.ifUnreadAfter && rule.sendNowIfAway !== false)
+      ? await presentUserIds(
+          adapter,
+          [...new Set(notifications.map((n) => n.userId))],
+          options,
+          now,
+        )
+      : new Set<string>();
 
   const dueNow: NotificationDelivery[] = [];
   for (const notification of notifications) {

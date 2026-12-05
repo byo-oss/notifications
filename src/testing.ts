@@ -249,19 +249,23 @@ export async function fakePushSubscription(
  * An `ifUnreadAfter` email waits while the user's inbox polled recently
  * (`presenceWindow`), and your own UI polls it: a test that clicks through the
  * app and then expects an email will find the user present, and the email
- * won't go. Call this after the last page action and before the action that
- * notifies: presence is read when a delivery is scheduled, so a delivery
- * scheduled after this call goes out on the next sweep, and one already held
+ * won't go. Call this just before the action that notifies: any inbox poll
+ * after it, from a page that is still open, marks the user present again.
+ * Presence is read when a delivery is scheduled, so a delivery scheduled after
+ * this call is due at once (sent inside `notify` when better-auth has a
+ * background task handler, otherwise on the next sweep), and one already held
  * back keeps waiting. A user with no presence row is already away, so it does
  * nothing for them.
  *
  * `auth` is your better-auth instance. The row is deleted through its adapter,
- * so renamed tables and every database adapter work.
+ * so renamed tables and every database adapter work. Like the rest of
+ * `./testing`, it needs vitest and `auth` in the test process; against a
+ * running server, use `presenceWindow` or your own database helper.
  *
  * ```ts
  * await markAway(auth, user.id)
  * await notify() // whatever sends the notification
- * await auth.api.processDeliveries({})
+ * await auth.api.processDeliveries({}) // sends it now, unless notify already did
  * ```
  *
  * To make nobody count as present in a test environment, set

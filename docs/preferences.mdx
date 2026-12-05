@@ -52,7 +52,7 @@ export const auth = betterAuth({
 });
 ```
 
-**Keep the catalog in its own module.** Type it `NotificationTypeEntry<"email">[]`, a type import from the root. The generic is the union of your channel names, and it checks that each entry's `rules` only name channels you configured (`"push"` is always allowed). Without it the entries are checked against any string.
+**Keep the catalog in its own module.** Type it `NotificationTypeEntry<"email">[]`, a type import from the root. The generic is the union of your channel names, and it checks that each entry's `rules` only name channels you configured (the type always accepts `"push"`; the channel itself needs `webPush` at startup). Without it the entries are checked against any string.
 
 ```ts
 // notification-types.ts

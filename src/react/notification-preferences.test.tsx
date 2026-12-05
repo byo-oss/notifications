@@ -498,6 +498,37 @@ describe("NotificationPreferences", () => {
     expect(email.checked).toBe(false);
   });
 
+  it("shows a slow first load that succeeds after a newer focus load failed", async () => {
+    let releaseFirst!: () => void;
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    const get = vi
+      .fn()
+      .mockImplementationOnce(async () => {
+        await firstGate;
+        return { data: fixture(), error: null };
+      })
+      .mockRejectedValue(new Error("offline"));
+    render(
+      <NotificationPreferences
+        client={{
+          getNotificationPreferences: get,
+          setNotificationPreference: vi.fn(),
+        }}
+      />,
+    );
+    returnToTab(); // the focus load fails first and shows the load error
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+    await flush();
+    expect(screen.getByRole("status").textContent).toMatch(/Couldn’t load/);
+    releaseFirst();
+    expect(
+      await screen.findByRole("checkbox", { name: "Comments: Email" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("");
+  });
+
   it("checks again after a save that the refetch was dropped for", async () => {
     // the first save reports failure; a click lands while the check runs, so
     // that check is dropped and has to run again once the new save settles

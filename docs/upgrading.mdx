@@ -11,7 +11,7 @@ Each section covers one change. Read the sections between your current version a
 
 ## 0.15
 
-Nothing to change for an app that doesn't pass `types`, though the `plugin.schema` type changes and two endpoints are always registered. Passing `types` turns on [preferences](/docs/notifications/preferences) and changes two behaviours, below.
+Nothing to change for an app that doesn't pass `types`, unless it allowlists or classifies plugin routes (below), though the `plugin.schema` type changes and two endpoints are always registered. Passing `types` turns on [preferences](/docs/notifications/preferences) and changes two behaviours, below.
 
 - **New: `inbox({ types })`.** A catalog of your notification types. It adds the `notificationPreference` table. Re-run `migrate` (or `generate`) with `types` set, in the config your CLI reads.
 - **New: preferences API.** `GET /inbox/preferences` and `POST /inbox/preferences/set` (`auth.api.getNotificationPreferences`, `setNotificationPreference`), the client methods of the same names, `NotificationPreferences` and `useNotificationPreferences` from `/react`, and `exportNotificationPreferencesData` and `deleteNotificationPreferences` from the root. The two endpoints are registered even without `types`, and answer `PREFERENCES_DISABLED`. Four new error codes: `UNKNOWN_NOTIFICATION_TYPE`, `UNKNOWN_CHANNEL`, `REQUIRED_NOTIFICATION_TYPE` and `PREFERENCES_DISABLED`.
