@@ -86,7 +86,7 @@
 
     "@byo-oss/mailer": ["@byo-oss/mailer@0.2.0", "", { "peerDependencies": { "@aws-sdk/client-sesv2": "^3.527.0", "@opencoredev/email-sdk": "^3.0.0", "@wraps.dev/email": ">=0.15.1", "vitest": ">=3" }, "optionalPeers": ["@aws-sdk/client-sesv2", "@opencoredev/email-sdk", "@wraps.dev/email", "vitest"] }, "sha512-X+u/G/IjZQ0NXA7emzQ1U0yO96u4Oc7pzXyyQR8fcrQePpvm3Xqiz9xYQxffK2JW7f8gw80K/qCXGWhDr2XvQg=="],
 
-    "@byo-oss/notifications": ["@byo-oss/notifications@./.tarballs/byo-oss-notifications-0.15.0.tgz", { "dependencies": { "@byo-oss/core": "^0.2.0", "@byo-oss/mailer": "^0.2.0", "zod": "^4.6.6" }, "peerDependencies": { "@better-auth/core": "^1.7.16", "@wraps.dev/email": ">=0.15.1", "better-auth": "^1.7.16", "react": ">=18", "vitest": "^4.1.12 || >=5.0.3" }, "optionalPeers": ["@wraps.dev/email", "react", "vitest"] }, "sha512-zTUDQbXuyg4E09jnzV8QxwL/TS3pTz3lbFlqEEK+iY0W8U+rp4X3eaGC9Dh6n3VocXEyNbryza0Dcr4TRFccjQ=="],
+    "@byo-oss/notifications": ["@byo-oss/notifications@./.tarballs/byo-oss-notifications-0.15.0.tgz", { "dependencies": { "@byo-oss/core": "^0.2.0", "@byo-oss/mailer": "^0.2.0", "zod": "^4.6.6" }, "peerDependencies": { "@better-auth/core": "^1.7.16", "@wraps.dev/email": ">=0.15.1", "better-auth": "^1.7.16", "react": ">=18", "vitest": "^4.1.12 || >=5.0.3" }, "optionalPeers": ["@wraps.dev/email", "react", "vitest"] }, "sha512-DAWfllhCjmTchnhBEZyKXTZUgv8nrsJWcJm9daiQup8nk/nKOlIWofEppBIIs6b3lSdWFMCrFE0gQnIxeN1jFQ=="],
 
     "@clack/core": ["@clack/core@1.5.1", "", { "dependencies": { "fast-wrap-ansi": "^0.2.0", "sisteransi": "^1.0.5" } }, "sha512-iHTrHA8MtVuLl2TfZySmcKv1qO2PoyC9Z7pfSDozEuV5vtY3/wcOPKJXlqJ5Oq2Cx5DDGQGAMVx6HZfRRoVEbQ=="],
 
