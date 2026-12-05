@@ -9,8 +9,15 @@ export const authOptions = {
   emailAndPassword: { enabled: true },
   plugins: [
     inbox({
-      // No email channel here, so every type is in-app only. Add a channel
-      // and a `rules: [{ channel: "email" }]` entry to get an email column.
+      // A stand-in email channel that only logs, so the example needs no mail
+      // credentials. Swap in a real channel (see the README) for production.
+      channels: {
+        email: {
+          deliver: async ({ notification, user }) => {
+            console.log(`[example email] to ${user.email}: ${notification.title}`);
+          },
+        },
+      },
       types: [
         {
           type: "billing.payment_failed",
@@ -23,6 +30,7 @@ export const authOptions = {
           type: "comment.created",
           label: "New comments",
           category: "Activity",
+          rules: [{ channel: "email" }],
         },
       ],
     }),

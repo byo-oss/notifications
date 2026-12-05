@@ -34,8 +34,9 @@ example doesn't set those up, so the panel renders unstyled.
 `src/routes/preferences.tsx` renders `<NotificationPreferences client={authClient} />`.
 The catalog lives in `inbox({ types })` in `src/lib/auth-options.ts`: one required
 type (`billing.payment_failed`, its toggle is disabled) and one the user can turn
-off (`comment.created`). The example has no email channel, so every type is in-app
-only. `scripts/migrate.ts` migrates from the same options, so the preferences table
+off (`comment.created`). `comment.created` also has `rules: [{ channel: "email" }]`,
+sent through a stand-in email channel that only logs, so the example needs no mail
+credentials. `scripts/migrate.ts` migrates from the same options, so the preferences table
 is created with the rest.
 
 ## Packed tarball
