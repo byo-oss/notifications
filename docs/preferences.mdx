@@ -52,6 +52,23 @@ export const auth = betterAuth({
 });
 ```
 
+**Keep the catalog in its own module.** Type it `NotificationTypeEntry<"email">[]`, a type import from the root. The generic is the union of your channel names, and it checks that each entry's `rules` only name channels you configured (`"push"` is always allowed). Without it the entries are checked against any string.
+
+```ts
+// notification-types.ts
+import type { NotificationTypeEntry } from "@byo-oss/notifications";
+
+export const notificationTypes: NotificationTypeEntry<"email">[] = [
+  {
+    type: "comment.reply",
+    label: "Replies to your comments",
+    rules: [{ channel: "email", ifUnreadAfter: { minutes: 15 } }],
+  },
+];
+```
+
+Then pass it as `inbox({ channels: { email }, types: notificationTypes })`.
+
 An entry has these fields:
 
 | Field | Meaning |

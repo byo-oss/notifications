@@ -242,3 +242,47 @@ export async function fakePushSubscription(
     },
   };
 }
+
+/**
+ * Marks a user as away, as if they had closed the app.
+ *
+ * An `ifUnreadAfter` email waits while the user's inbox polled recently
+ * (`presenceWindow`), and your own UI polls it: a test that clicks through the
+ * app and then expects an email will find the user present, and the email
+ * won't go. Call this after the last page action and before the action that
+ * notifies: presence is read when a delivery is scheduled, so a delivery
+ * scheduled after this call goes out on the next sweep, and one already held
+ * back keeps waiting. A user with no presence row is already away, so it does
+ * nothing for them.
+ *
+ * `auth` is your better-auth instance. The row is deleted through its adapter,
+ * so renamed tables and every database adapter work.
+ *
+ * ```ts
+ * await markAway(auth, user.id)
+ * await notify() // whatever sends the notification
+ * await auth.api.processDeliveries({})
+ * ```
+ *
+ * To make nobody count as present in a test environment, set
+ * `presenceWindow: 0` instead.
+ */
+export async function markAway(
+  auth: {
+    $context: PromiseLike<{
+      adapter: {
+        deleteMany(data: {
+          model: string;
+          where: { field: string; value: string }[];
+        }): Promise<unknown>;
+      };
+    }>;
+  },
+  userId: string,
+): Promise<void> {
+  const { adapter } = await auth.$context;
+  await adapter.deleteMany({
+    model: "inboxPresence",
+    where: [{ field: "userId", value: userId }],
+  });
+}

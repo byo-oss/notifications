@@ -325,6 +325,23 @@ export const auth = betterAuth({
 });
 ```
 
+**Keep the catalog in its own module.** Type it `NotificationTypeEntry<"email">[]`, a type import from the root. The generic is the union of your channel names, and it checks that each entry's `rules` only name channels you configured (`"push"` is always allowed). Without it the entries are checked against any string.
+
+```ts
+// notification-types.ts
+import type { NotificationTypeEntry } from "@byo-oss/notifications";
+
+export const notificationTypes: NotificationTypeEntry<"email">[] = [
+  {
+    type: "comment.reply",
+    label: "Replies to your comments",
+    rules: [{ channel: "email", ifUnreadAfter: { minutes: 15 } }],
+  },
+];
+```
+
+Then pass it as `inbox({ channels: { email }, types: notificationTypes })`.
+
 An entry is `{ type, label, description?, category?, required?, requiredReason?, rules? }`. `rules` are the type's default delivery rules, as in `routes`. `routes[type]` overrides them. An entry with no `rules`, or `rules: []`, is in-app only, even if `routes["*"]` is set: `routes["*"]` covers only types that have no entry. `inbox()` throws at startup for a type listed twice, a type of `"*"` or starting with `notifications.`, a rule naming a channel that isn't configured, a channel listed twice in one type, and a type or channel name over 191 characters. `inApp` is a reserved channel name. `notify` with an uncatalogued type works as before, and users can't opt out of it.
 
 **What a preference does.** Only opt-outs are stored, one row per user, type and channel. Turning a channel back on deletes the row.
@@ -565,6 +582,26 @@ testChannel(() => slackChannel({ fetch: fakeFetch }), {
 
 It checks that `deliver` resolves for full and minimal notifications and for relative and absolute links, doesn't change its input, and throws when the send fails, which is what makes a delivery retry. If your channel reports sends that can never succeed, pass `permanentlyFailing` too, and it checks that those throw a `PermanentDeliveryError`. `deliveryContext(overrides)` builds a sample context for your own tests. The built-in Wraps and push channels run the same suite. For web push, `fakePushTransport({ respond? })` records sends (`transport.sent`) and answers with a status, or a function of the request that returns one or throws; `fakePushSubscription()` is a browser's side: pass `device.toJSON()` to `subscribeWebPush` and `await device.decrypt(sent)` to read what arrived.
 
+**Away users.** An `ifUnreadAfter` email waits while the user's inbox polled in the last `presenceWindow`, and your own UI polls it. A test that clicks through the app and then expects an email will find the user present. `markAway(auth, userId)` deletes that user's presence row, so a delivery scheduled after it goes out on the next sweep, as if they had closed the app. Call it before the action that notifies: presence is read when the delivery is scheduled, so one already held back keeps waiting. It does nothing for a user with no row.
+
+```ts
+import { markAway } from "@byo-oss/notifications/testing";
+
+// your better-auth instance, a signed-up user and whatever triggers the email
+declare const auth: Parameters<typeof markAway>[0] & {
+  api: { processDeliveries(input: object): Promise<unknown> };
+};
+declare const user: { id: string };
+declare function notify(): Promise<void>;
+
+// ...the test clicks through the app, then
+await markAway(auth, user.id);
+await notify();
+await auth.api.processDeliveries({}); // the sweep sends it now
+```
+
+To make nobody count as present in a whole test environment, set `presenceWindow: 0`.
+
 ## Schema
 
 These tables are a public contract: a change that breaks reading existing rows is a major release. Rename tables or fields with the `schema` option. Nothing is added to better-auth's own tables.
@@ -670,7 +707,9 @@ Nothing to change for an app that doesn't pass `types`, though the `plugin.schem
 - **One routing config (D-2).** A catalog entry's `rules` are its default delivery rules, and `routes[type]` overrides them. An entry with no `rules`, or `rules: []`, is in-app only, and that now beats `routes["*"]`, which covers only types without an entry. If you added a type to the catalog and relied on `routes["*"]` for it, copy the rules into the entry or `routes[type]`. Startup also rejects duplicates, unknown or repeated channels and names over 191 characters, and reserves the channel name `inApp`.
 - **In-app off means off everywhere (D-4).** If a user turns in-app off for a type that isn't required, `notify` creates nothing for them, so no delivery goes out on any channel. When everyone opted out it returns `{ count: 0, notifications: [] }`.
 
-Also new: the `notificationPreference` table (re-run `migrate` with `types` set), the two preference endpoints (registered even without `types`, answering `PREFERENCES_DISABLED`), four error codes, `NotificationPreferences` and `useNotificationPreferences`, `exportNotificationPreferencesData` and `deleteNotificationPreferences`. The public type of `plugin.schema` is now the base tables plus optional `pushSubscription?` and `notificationPreference?` (it was a full-or-base union). The schema merge no longer mutates the plugin's shared schema when you rename tables.
+**Allowlists and route classifiers.** The two preference endpoints are registered even without `types`. If your app allowlists, classifies or rate-limits plugin routes (for example, to decide what an impersonated session may call), add `GET /inbox/preferences` and `POST /inbox/preferences/set`. A test that checks every plugin route is classified fails on upgrade until you do.
+
+Also new: `markAway(auth, userId)` in `@byo-oss/notifications/testing`, the `notificationPreference` table (re-run `migrate` with `types` set), the two preference endpoints (registered even without `types`, answering `PREFERENCES_DISABLED`), four error codes, `NotificationPreferences` and `useNotificationPreferences`, `exportNotificationPreferencesData` and `deleteNotificationPreferences`. The public type of `plugin.schema` is now the base tables plus optional `pushSubscription?` and `notificationPreference?` (it was a full-or-base union). The schema merge no longer mutates the plugin's shared schema when you rename tables.
 
 ## Upgrading to 0.14
 

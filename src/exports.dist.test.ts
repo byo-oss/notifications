@@ -215,6 +215,7 @@ describe("web push uses WebCrypto only", () => {
     const mod = await import(pathToFile("testing.js"));
     expect(typeof mod.fakePushTransport).toBe("function");
     expect(typeof mod.fakePushSubscription).toBe("function");
+    expect(typeof mod.markAway).toBe("function");
   });
 });
 

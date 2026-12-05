@@ -55,6 +55,28 @@ It checks that `deliver` resolves for full and minimal notifications and for rel
 `deliveryContext(overrides)` builds a sample context for your own tests. The built-in email channels run the same suite.
 
 
+### Away users
+
+An `ifUnreadAfter` email waits while the user's inbox polled in the last `presenceWindow`, and your own UI polls it. A test that clicks through the app and then expects an email will find the user present. `markAway(auth, userId)` deletes that user's presence row, so a delivery scheduled after it goes out on the next sweep, as if they had closed the app. Call it before the action that notifies: presence is read when the delivery is scheduled, so one already held back keeps waiting. It does nothing for a user with no row.
+
+```ts
+import { markAway } from "@byo-oss/notifications/testing";
+
+// your better-auth instance, a signed-up user and whatever triggers the email
+declare const auth: Parameters<typeof markAway>[0] & {
+  api: { processDeliveries(input: object): Promise<unknown> };
+};
+declare const user: { id: string };
+declare function notify(): Promise<void>;
+
+// ...the test clicks through the app, then
+await markAway(auth, user.id);
+await notify();
+await auth.api.processDeliveries({}); // the sweep sends it now
+```
+
+To make nobody count as present in a whole test environment, set `presenceWindow: 0`.
+
 ## Push channel
 
 Web push is a built-in channel named `push`, switched on by the `webPush` option. Route a type to it like any other channel. See [Web push](/docs/notifications/push).
