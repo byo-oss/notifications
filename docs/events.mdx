@@ -26,11 +26,13 @@ Pass `onEvent` and the plugin reports what happened as `ByoEvent`s from [`@byo-o
 
 ## Subscribe
 
-```ts title="lib/auth.ts"
+```ts title="lib/events.ts"
 import { createEventBus } from "@byo-oss/core";
 import { inbox } from "@byo-oss/notifications";
 
-inbox({
+declare const metrics: { increment(name: string, tags: Record<string, string>): void };
+
+export const plugin = inbox({
   onEvent: createEventBus([
     (event) => {
       if (event.type === "notifications.delivery.failed") {
@@ -54,6 +56,12 @@ Join with `runWithTransaction` from `@better-auth/core/context`. A plain `adapte
 In your own `runWithTransaction`, pass `{ onAfterCommitHookError }`. Without it, an earlier after-commit hook that throws (a better-auth `databaseHooks` `after` hook, say) makes `runWithTransaction` throw and skip the hooks queued after it, including these events:
 
 ```ts
+import { runWithTransaction } from "@better-auth/core/context";
+import type { DBAdapter } from "@better-auth/core/db/adapter";
+
+declare const adapter: DBAdapter;
+declare const work: () => Promise<void>;
+
 await runWithTransaction(adapter, work, {
   onAfterCommitHookError: (error) => console.error(error),
 });

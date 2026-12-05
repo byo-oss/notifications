@@ -1,0 +1,233 @@
+---
+title: Preferences
+description: Let each user choose which notification types reach them on which channel. A type catalog, two own-row endpoints, a hook and a settings component.
+group: guides
+order: 6
+---
+
+<Next>
+
+Pass `types` to `inbox()` and the plugin keeps one preference per user, type and channel. Users turn a type off on a channel, and the plugin skips it at send time. Without `types`, none of this exists: no table, no change in behaviour.
+
+## Declare the types
+
+`types` is a catalog of the notification types your app sends. Each entry names a type and says how it should look in a settings page:
+
+```ts title="lib/auth.ts"
+import { betterAuth } from "better-auth";
+import { inbox } from "@byo-oss/notifications";
+import { mailerChannel } from "@byo-oss/notifications/mailer";
+import { wrapsMailer } from "@byo-oss/mailer/wraps";
+
+export const auth = betterAuth({
+  plugins: [
+    inbox({
+      channels: {
+        email: mailerChannel({ mailer: wrapsMailer({ from: "Acme <notify@acme.com>" }) }),
+      },
+      types: [
+        {
+          type: "comment.reply",
+          label: "Replies to your comments",
+          category: "Activity",
+          rules: [{ channel: "email", ifUnreadAfter: { minutes: 15 } }],
+        },
+        {
+          type: "billing.payment_failed",
+          label: "Failed payments",
+          category: "Billing",
+          rules: [{ channel: "email" }],
+        },
+        {
+          type: "security.new_login",
+          label: "New sign-in",
+          category: "Security",
+          required: true,
+          requiredReason: "We always tell you about a sign-in you didn't make.",
+          rules: [{ channel: "email", cancelIfRead: false }],
+        },
+      ],
+    }),
+  ],
+});
+```
+
+An entry has these fields:
+
+| Field | Meaning |
+|-------|---------|
+| `type` | The `type` you pass to `notify` |
+| `label` | The name users see |
+| `description` | Optional. A line under the label |
+| `category` | Optional. Groups rows in the settings component |
+| `required` | Optional. The user can't turn it off, and preferences are ignored for it |
+| `requiredReason` | Optional. Why it is required, shown to the user |
+| `rules` | Optional. The type's default delivery rules, as in `routes`. Omitted or `[]` means in-app only |
+
+The catalog is also the routing config. `routes[type]` still works and wins over the entry's `rules`. `routes["*"]` covers only types that have no catalog entry. A catalog type with no `rules` stays in-app only, even when `routes["*"]` is set.
+
+`inbox()` throws at startup for a type listed twice, a type that is `"*"` or starts with `notifications.`, a rule that names a channel you didn't configure, a channel listed twice in one type, and a type or channel name over 191 characters. The channel name `inApp` is reserved once `types` is set.
+
+`notify` with a type that isn't in the catalog works as before. Users can't opt out of it.
+
+## What a preference does
+
+Preferences are opt-outs. A user with no row gets everything. Turning a channel back on deletes the row.
+
+- **A channel other than in-app.** If the user opted out of that channel for the type, the delivery is skipped at send time. Its `detail` is `"preference"`. This also skips an email scheduled before the user opted out.
+- **In-app.** `"inApp"` is a channel in the settings page. If a user turns in-app off for a type, `notify` creates nothing for them: no row, so no delivery on any channel. Turning in-app off means off everywhere.
+- **Required types** ignore preferences.
+- **`shouldDeliver`** still runs, after the preference check. A delivery goes out only if both allow it.
+
+When every recipient of a `notify` has opted out, it returns `{ count: 0, notifications: [] }`.
+
+## Endpoints
+
+Both are own-row endpoints: they need a session and only touch the caller's rows. They are always registered. Without `types` they answer `PREFERENCES_DISABLED`.
+
+`auth.api.getNotificationPreferences` (`GET /inbox/preferences`) returns every type with each channel's state:
+
+```json
+{
+  "channels": ["inApp", "email"],
+  "types": [
+    {
+      "type": "comment.reply",
+      "label": "Replies to your comments",
+      "category": "Activity",
+      "required": false,
+      "channels": {
+        "inApp": { "enabled": true, "effective": true },
+        "email": { "enabled": false, "effective": false }
+      }
+    }
+  ]
+}
+```
+
+`enabled` is the user's choice. `effective` is whether it will happen: a required type is always effective, and any other channel is effective only if it is enabled and in-app is enabled.
+
+`auth.api.setNotificationPreference` (`POST /inbox/preferences/set`) takes `{ type, channel, enabled }`. It returns `{ type, channel, enabled }`.
+
+Errors, all HTTP 400:
+
+| Code | When |
+|------|------|
+| `PREFERENCES_DISABLED` | The server has no `types` |
+| `UNKNOWN_NOTIFICATION_TYPE` | The type isn't in the catalog |
+| `UNKNOWN_CHANNEL` | The channel isn't one of the type's channels (`inApp` or a channel in its rules) |
+| `REQUIRED_NOTIFICATION_TYPE` | The type is `required` |
+
+The client plugin wraps them as `authClient.getNotificationPreferences()` and `authClient.setNotificationPreference({ type, channel, enabled })`.
+
+## The settings component
+
+`NotificationPreferences` from `@byo-oss/notifications/react` draws a table of types by channel, grouped by category:
+
+```tsx title="app/settings/notifications.tsx"
+import { NotificationPreferences } from "@byo-oss/notifications/react";
+import { authClient } from "../../lib/auth-client";
+
+export function NotificationSettings() {
+  return <NotificationPreferences client={authClient} />;
+}
+```
+
+Changes show at once. If the server refuses one, the component undoes it and announces the error. Required rows and channels are disabled. When in-app is off for a type, its other channels are disabled with a note.
+
+| Prop | Meaning |
+|------|---------|
+| `client` | Your auth client, with the `inboxClient()` plugin. Required |
+| `labels` | Replaces any of the English strings. Keys: `title`, `loading`, `saveError`, `loadError`, `required`, `uncategorized`, `retiredGroup`, `reset`, `inAppOffNote`, `channel(channel)`, `typeLabel(type)` and `categoryLabel(category)`. Keys you leave out keep `defaultNotificationPreferencesLabels` |
+| `renderRow` | `(entry, defaultRow) => ReactNode`. Replaces a row. Return a `<tr>` |
+| `classNames` | `{ root, group, row, cell }` |
+
+To build your own page, use the hook. It returns `{ data, isLoading, error, set }`, and `set(type, channel, enabled)` never throws:
+
+```tsx title="components/email-toggle.tsx"
+import { useNotificationPreferences } from "@byo-oss/notifications/react";
+import { authClient } from "../lib/auth-client";
+
+export function ReplyEmailToggle() {
+  const { data, set } = useNotificationPreferences(authClient);
+  const state = data?.types.find((t) => t.type === "comment.reply")?.channels.email;
+  if (!state) return null;
+  return (
+    <label>
+      <input
+        type="checkbox"
+        checked={state.enabled}
+        onChange={(event) => set("comment.reply", "email", event.target.checked)}
+      />
+      Email me about replies
+    </label>
+  );
+}
+```
+
+## Types that left the catalog
+
+Stored opt-outs are enforced whether or not the type is still in `types`. If you remove a type that you still send, users' opt-outs stay in force. The list endpoint returns those rows with `retired: true`, and the component shows them under a "Not in the catalog" heading with a reset button, so users can turn them back on.
+
+Once you stop sending a retired type, clear it for everyone:
+
+```ts title="scripts/clear-preferences.ts"
+import { deleteNotificationPreferences } from "@byo-oss/notifications";
+import { auth } from "../lib/auth";
+
+const { deleted } = await deleteNotificationPreferences(auth, { type: "old.type" });
+console.log(`${deleted} rows removed`);
+```
+
+It refuses a type that is still in the catalog. Without `types` it throws, because there is no table.
+
+## Export
+
+`exportNotificationPreferencesData` returns one page of every stored opt-out, for a move to another tool. Preferences belong to users, not organizations, so there is no per-organization export:
+
+```ts title="scripts/export-preferences.ts"
+import { exportNotificationPreferencesData } from "@byo-oss/notifications";
+import { auth } from "../lib/auth";
+
+let cursor: string | null = null;
+do {
+  const page = await exportNotificationPreferencesData(auth, { cursor, limit: 500 });
+  for (const row of page.preferences) {
+    // { userId, userEmail, type, channel, createdAt }
+    console.log(row.userEmail, row.type, row.channel);
+  }
+  cursor = page.cursor;
+} while (cursor);
+```
+
+Pages are an offset over `id`. If rows change while you export, run it again from the start. Without `types` it throws. `exportNotificationsData` is unchanged.
+
+## Cost
+
+With `types` set, every `notify` runs one extra read for in-app opt-outs among its recipients, in chunks of 90. Each delivery batch, immediate or from the sweep, reads its preference rows once. There is no query per delivery. Without `types` nothing changes.
+
+## Bridges from other packages
+
+`@byo-oss/support/notifications` and `@byo-oss/entitlements/notifications` export a catalog function and an event handler each. You spread their catalogs into `types` and give their handlers to `onEvent`. This is the support composition:
+
+```ts nocheck
+// nocheck: needs @byo-oss/support and @byo-oss/core, which this package does not depend on
+import { createEventBus } from "@byo-oss/core";
+import { supportNotificationHandler, supportNotificationTypes } from "@byo-oss/support/notifications";
+
+export const auth = betterAuth({
+  plugins: [
+    inbox({
+      channels: { email },
+      types: [...supportNotificationTypes({ emailChannel: "email" }), ...appTypes],
+      onEvent: createEventBus([
+        supportNotificationHandler({ auth: () => auth, notify: (input) => auth.api.notify(input) }),
+      ]),
+    }),
+  ],
+});
+```
+
+Both `auth` and `notify` are closures, because the handler is built before `auth` exists.
+
+</Next>

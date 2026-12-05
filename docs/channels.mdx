@@ -10,15 +10,14 @@ A channel delivers a notification somewhere outside the app. Email through a mai
 ## The InboxChannel interface
 
 ```ts
-type InboxChannel = {
-  deliver: (ctx: DeliveryContext) => Promise<void>;
-};
+import type { DeliveryContext, InboxChannel } from "@byo-oss/notifications";
 
-type DeliveryContext = {
-  notification: Notification; // the stored row: title, body, href, data, and so on
-  user: User; // the better-auth user it's addressed to
-  appUrl: string | undefined; // the `appUrl` from the inbox options
-};
+// the shapes, for reference
+export type Channel = InboxChannel; // { deliver: (ctx: DeliveryContext) => Promise<void> }
+export type Context = DeliveryContext; // { notification, user, appUrl }
+//   notification: the stored row (title, body, href, data, and so on)
+//   user: the better-auth user it's addressed to
+//   appUrl: the `appUrl` from the inbox options, or undefined
 ```
 
 `deliver` sends one notification. Its rules:
@@ -38,7 +37,13 @@ Throw `PermanentDeliveryError` (or any error with `permanent: true`) for a send 
 Writing your own channel? Run the `InboxChannel` contract against it with vitest. The `./testing` entry is ESM only, since vitest can't be `require()`d:
 
 ```ts title="lib/slack-channel.test.ts"
+import type { InboxChannel } from "@byo-oss/notifications";
 import { testChannel } from "@byo-oss/notifications/testing";
+
+// your own channel and two fake transports
+declare function slackChannel(options: { fetch: typeof fetch }): InboxChannel;
+declare const fakeFetch: typeof fetch;
+declare const failingFetch: typeof fetch;
 
 testChannel(() => slackChannel({ fetch: fakeFetch }), {
   failing: () => slackChannel({ fetch: failingFetch }), // checks that a failed send throws
@@ -59,15 +64,16 @@ Web push is a built-in channel named `push`, switched on by the `webPush` option
 
 Email is a channel too. `mailerChannel({ mailer })`, from `@byo-oss/notifications/mailer`, sends through any `Mailer` from [`@byo-oss/mailer`](https://byo.dev/docs/mailer/quickstart):
 
-```ts title="lib/auth.ts"
+```ts title="lib/channels.ts"
 import { mailerChannel } from "@byo-oss/notifications/mailer";
 import { wrapsMailer } from "@byo-oss/mailer/wraps";
 
-// inside inbox({ channels })
-channels: {
+export const channels = {
   email: mailerChannel({ mailer: wrapsMailer({ from: "Acme <notify@acme.com>" }) }),
-},
+};
 ```
+
+Pass it as `inbox({ channels })`.
 
 It takes no `from`, because the mailer owns the sender. A `PermanentMailError` from the mailer becomes a `PermanentDeliveryError`, and any other error retries, even one marked `permanent: true`. The `wrapsEmail` channel is deprecated; see [Email if unread](/docs/notifications/email).
 

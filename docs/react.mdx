@@ -5,7 +5,7 @@ group: guides
 order: 3
 ---
 
-The React entry point gives you a ready-made bell and inbox panel, a hook for your own UI, and a helper that marks rows seen. Import from `@byo-oss/notifications/react`.
+The React entry point gives you a ready-made bell and inbox panel, a hook for your own UI, and a helper that marks rows seen. With `types`, it also has a preferences component and hook. Import from `@byo-oss/notifications/react`.
 
 ## InboxButton
 
@@ -13,8 +13,12 @@ The React entry point gives you a ready-made bell and inbox panel, a hook for yo
 
 ```tsx title="components/navbar.tsx"
 import { InboxButton } from "@byo-oss/notifications/react";
+import { authClient } from "../lib/auth-client";
 
-<InboxButton client={authClient} onNavigate={(href) => router.push(href)} />
+// `router` is your router, such as the one from `next/navigation`
+export const Bell = ({ router }: { router: { push(href: string): void } }) => (
+  <InboxButton client={authClient} onNavigate={(href) => router.push(href)} />
+);
 ```
 
 Props:
@@ -36,10 +40,16 @@ The panel opens on an **Unread** tab, which is fetched server-side with `filter:
 
 `InboxButton` renders its own `<button>`, so don't wrap it in another one. To match your design system's trigger, pass `buttonClassName`. It replaces the default look. With shadcn:
 
-```tsx title="components/navbar.tsx"
-import { buttonVariants } from "@/components/ui/button";
+```tsx title="components/themed-bell.tsx"
+import { InboxButton } from "@byo-oss/notifications/react";
+import { authClient } from "../lib/auth-client";
 
-<InboxButton client={authClient} buttonClassName={buttonVariants({ variant: "ghost", size: "icon" })} />
+// `buttonVariants` is shadcn's helper from `components/ui/button`
+declare function buttonVariants(options: { variant: "ghost"; size: "icon" }): string;
+
+export const ThemedBell = () => (
+  <InboxButton client={authClient} buttonClassName={buttonVariants({ variant: "ghost", size: "icon" })} />
+);
 ```
 
 ## Tailwind v4
@@ -57,8 +67,11 @@ Tailwind v4 skips `node_modules` when it scans for classes. Point it at the pack
 
 ```tsx title="components/inbox.tsx"
 import { InboxPanel, useInbox } from "@byo-oss/notifications/react";
+import { authClient } from "../lib/auth-client";
 
-<InboxPanel inbox={useInbox(authClient)} />
+export function Inbox() {
+  return <InboxPanel inbox={useInbox(authClient)} />;
+}
 ```
 
 Pass `view` and `onViewChange` to control its tabs. Uncontrolled, it defaults to Unread.
@@ -73,8 +86,11 @@ Options: `pollInterval`, `pageSize`, `filter`, `organizationId`, `refreshOnFocus
 
 `filter: "unread"` fetches only unread rows, so a page is a full page:
 
-```ts
-const inbox = useInbox(authClient, { filter: "unread", pageSize: 5 });
+```ts title="components/unread-five.ts"
+import { useInbox } from "@byo-oss/notifications/react";
+import { authClient } from "../lib/auth-client";
+
+export const useUnreadFive = () => useInbox(authClient, { filter: "unread", pageSize: 5 });
 ```
 
 This yields five unread notifications. It doesn't yield five rows that you then filter down to however many are unread. Rows you mark read stay in the list until the next `refresh()`. `loadMore()` accounts for them when paging.
@@ -84,27 +100,47 @@ This yields five unread notifications. It doesn't yield five rows that you then 
 In a custom UI, use `useSeenOnView` and attach its ref to each unread row. Then only rows people actually look at cancel pending emails:
 
 ```tsx title="components/inbox-list.tsx"
-const inbox = useInbox(authClient);
-const seenRef = useSeenOnView(inbox.markSeen);
+import { useInbox, useSeenOnView } from "@byo-oss/notifications/react";
+import { authClient } from "../lib/auth-client";
 
-{inbox.notifications.map((n) => (
-  <li key={n.id} ref={n.read ? undefined : seenRef(n.id)}>
-    {n.title}
-  </li>
-))}
+export function InboxList() {
+  const inbox = useInbox(authClient);
+  const seenRef = useSeenOnView(inbox.markSeen);
+
+  return (
+    <ul>
+      {inbox.notifications.map((n) => (
+        <li key={n.id} ref={n.read ? undefined : seenRef(n.id)}>
+          {n.title}
+        </li>
+      ))}
+    </ul>
+  );
+}
 ```
 
 It uses IntersectionObserver. Where that's missing, it marks nothing.
+
+<Next>
+
+## NotificationPreferences
+
+`<NotificationPreferences client={authClient} />` is a settings table of notification types by channel. `useNotificationPreferences(client)` is the hook under it. Both need `types` on the server. See [Preferences](/docs/notifications/preferences).
+
+</Next>
 
 ## Navigation
 
 `onNavigate` receives the whole `href`. For TanStack Start or TanStack Router, pass the href to `router.navigate({ href })`. Mount the button in the root layout so navigations don't remount it:
 
 ```tsx title="app/root.tsx"
-import { useRouter } from "@tanstack/react-router";
+import { InboxButton } from "@byo-oss/notifications/react";
+import { authClient } from "../lib/auth-client";
 
-const router = useRouter();
-<InboxButton client={authClient} onNavigate={(href) => router.navigate({ href })} />
+// `router` is what `useRouter()` returns in `@tanstack/react-router`
+export const RootBell = ({ router }: { router: { navigate(options: { href: string }): unknown } }) => (
+  <InboxButton client={authClient} onNavigate={(href) => router.navigate({ href })} />
+);
 ```
 
 A working app with an end-to-end suite is in [`examples/tanstack-start`](https://github.com/byo-oss/notifications/tree/main/examples/tanstack-start).
@@ -113,7 +149,12 @@ A working app with an end-to-end suite is in [`examples/tanstack-start`](https:/
 
 `labels` on `InboxButton` and `InboxPanel` replaces any of the English strings. The keys are `notifications` (the bell's accessible name), `unread`, `all`, `markAllRead`, `empty`, `loadMore`, `unreadCount(count)` (announced to screen readers when the count changes), `badge(count)` (the count on the bell's badge) and `relativeTime(date)` (a notification's age under its title). Keys you leave out keep `defaultInboxLabels`.
 
-```tsx title="components/navbar.tsx"
-<InboxButton client={authClient} labels={{ unread: "Ungelesen", all: "Alle", markAllRead: "Alle gelesen" }} />
+```tsx title="components/german-bell.tsx"
+import { InboxButton } from "@byo-oss/notifications/react";
+import { authClient } from "../lib/auth-client";
+
+export const GermanBell = () => (
+  <InboxButton client={authClient} labels={{ unread: "Ungelesen", all: "Alle", markAllRead: "Alle gelesen" }} />
+);
 ```
 

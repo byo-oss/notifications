@@ -7,6 +7,22 @@ order: 3
 
 Each section covers one change. Read the sections between your current version and the latest. The default docs describe the latest published release. Sections marked next describe main, which isn't published yet.
 
+<Next>
+
+## 0.15
+
+Additive for an app that doesn't pass `types`. Passing `types` turns on [preferences](/docs/notifications/preferences) and changes two behaviours, below.
+
+- **New: `inbox({ types })`.** A catalog of your notification types. It adds the `notificationPreference` table. Re-run `migrate` (or `generate`) with `types` set, in the config your CLI reads.
+- **New: preferences API.** `GET /inbox/preferences` and `POST /inbox/preferences/set` (`auth.api.getNotificationPreferences`, `setNotificationPreference`), the client methods of the same names, `NotificationPreferences` and `useNotificationPreferences` from `/react`, and `exportNotificationPreferencesData` and `deleteNotificationPreferences` from the root. The two endpoints are registered even without `types`, and answer `PREFERENCES_DISABLED`. Four new error codes: `UNKNOWN_NOTIFICATION_TYPE`, `UNKNOWN_CHANNEL`, `REQUIRED_NOTIFICATION_TYPE` and `PREFERENCES_DISABLED`.
+- **Behaviour change with `types`: one routing config.** A catalog entry's `rules` are its default delivery rules, and `routes[type]` overrides them. An entry with no `rules`, or `rules: []`, is in-app only, and that now beats `routes["*"]`. `routes["*"]` covers only types that have no catalog entry. If you put a type in the catalog and relied on `routes["*"]` for it, copy the rules into the entry or into `routes[type]`. Startup also rejects a type listed twice, a type of `"*"` or starting with `notifications.`, a rule that names an unknown channel, a channel listed twice in one type, and names over 191 characters. The channel name `inApp` is now reserved when `types` is set.
+- **Behaviour change with `types`: in-app off means off everywhere.** If a user turns in-app off for a type that isn't required, `notify` creates no notification for them, so no delivery goes out on any channel. When every recipient has opted out, `notify` returns `{ count: 0, notifications: [] }`. A delivery skipped for a preference has the detail `"preference"`. Types that aren't in the catalog are unaffected.
+- **`plugin.schema` type.** Its type is now the base tables plus optional `pushSubscription?` and `notificationPreference?`. It used to be a union of the full and base shapes. Code that reads `plugin.schema.pushSubscription` now has to handle `undefined`.
+- **Fix.** The schema merge no longer changes the plugin's shared schema object when you rename tables or fields with `schema`.
+- **Uninstall.** Drop `notificationPreference` too if you used `types`. See [Uninstall](/docs/notifications/uninstall).
+
+</Next>
+
 ## 0.14
 
 No migration, no schema change and no API change. Breaking under the conventions (§8.4) because the optional vitest peer narrowed. The zod and `@byo-oss/core` dependency floors rose too:
@@ -35,7 +51,8 @@ Additive. Nothing changes for an install that doesn't set the new option: no sch
 
 The package was renamed from `better-inbox` to `@byo-oss/notifications` in 0.7. The API is the same. Change your imports:
 
-```ts title="lib/auth.ts"
+```ts nocheck
+// nocheck: shows the old package name, which no longer resolves
 // before
 import { inbox } from "better-inbox";
 
@@ -49,9 +66,13 @@ import { inbox } from "@byo-oss/notifications";
 
 If you hand `useInbox` your own client object rather than `authClient`, add `markSeen` to it:
 
-```ts
-markSeen: ({ ids }) => authClient.inbox.markSeen({ ids })
+```ts title="lib/custom-client.ts"
+import { authClient } from "./auth-client";
+
+export const markSeen = ({ ids }: { ids: string[] }) => authClient.inbox.markSeen({ ids });
 ```
+
+Put it on your client object as `markSeen`.
 
 `InboxFetchClient` now requires it. Without it nothing is marked seen, and every unread email goes out.
 
@@ -101,16 +122,27 @@ No schema change and no new `inbox()` options. To upgrade:
 - **New: `mailerChannel`.** `mailerChannel({ mailer, replyTo?, render? })`, from `@byo-oss/notifications/mailer`, sends email through any `Mailer` from `@byo-oss/mailer`. The mailer owns the sender, so the channel has no `from`. Install `@byo-oss/mailer` (0.1.1 or later) in your app, since your code imports its adapter, along with the SDK your mailer needs, such as `@wraps.dev/email` for `wrapsMailer`.
 - **`wrapsEmail` is deprecated.** It still works and is unchanged, but it will be removed in a later breaking release. Move to `mailerChannel` with `wrapsMailer`. `from` and `render` map across as below; `client` maps only if it returns `{ messageId }` (see the differences):
 
-```ts title="lib/auth.ts"
+```ts title="lib/mailer-channel.ts"
 import { WrapsEmail } from "@wraps.dev/email";
 import { mailerChannel } from "@byo-oss/notifications/mailer";
 import { wrapsMailer } from "@byo-oss/mailer/wraps";
 
-// before
-channels: { email: wrapsEmail({ from: "Acme <notify@acme.com>", client: new WrapsEmail({ region }), render }) },
+import { renderEmail as render } from "@byo-oss/notifications/mailer";
+
+declare const region: string;
+
+// before: channels: { email: wrapsEmail({ from, client, render }) }
 
 // after
-channels: { email: mailerChannel({ mailer: wrapsMailer({ from: "Acme <notify@acme.com>", client: new WrapsEmail({ region }) }), render }) },
+export const channels = {
+  email: mailerChannel({
+    mailer: wrapsMailer({
+      from: "Acme <notify@acme.com>",
+      client: new WrapsEmail({ region }),
+    }),
+    render,
+  }),
+};
 ```
 
 - **Check the differences.** `wrapsMailer` differs from `wrapsEmail` in four ways. It fails permanently on every `@wraps.dev/email` `ValidationError` (a malformed `from`, `replyTo` or recipient, or an empty subject) and on SES `MessageRejected` and `InvalidParameterValue`, where `wrapsEmail` fails only a bad recipient at once and retries the rest, so fixing the config no longer rescues deliveries already queued. It throws a `TypeError` when it is created if `from` is empty, where `wrapsEmail` failed at the first send. Its `client` must resolve `{ messageId }`, so a fake or wrapper that returns anything else, such as a `WrapsEmailSender`, needs changing. And it sends a non-ASCII display name in `from` RFC 2047 encoded, which needs `@byo-oss/mailer` 0.1.1 or later (0.1.0 sends it as given). See [Wraps](https://byo.dev/docs/mailer/wraps).

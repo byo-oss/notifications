@@ -57,12 +57,11 @@ Add it to any client component, such as your navbar:
 ```tsx title="components/navbar.tsx"
 "use client";
 import { InboxButton } from "@byo-oss/notifications/react";
-import { useRouter } from "next/navigation";
-import { authClient } from "@/lib/auth-client";
+import { authClient } from "../lib/auth-client";
 
-export function Navbar() {
-  const router = useRouter();
-  return <InboxButton client={authClient} onNavigate={(href) => router.push(href)} />;
+// `navigate` is your router's push, such as `router.push` from `next/navigation`
+export function Navbar({ navigate }: { navigate: (href: string) => void }) {
+  return <InboxButton client={authClient} onNavigate={navigate} />;
 }
 ```
 
@@ -73,6 +72,12 @@ export function Navbar() {
 Call `notify` from any server code: a server action, a webhook handler, a cron job:
 
 ```ts title="app/actions.ts"
+import { auth } from "../lib/auth";
+
+declare const user: { name: string };
+declare const post: { id: string };
+declare const comment: { id: string; authorId: string };
+
 await auth.api.notify({
   body: {
     userId: comment.authorId,

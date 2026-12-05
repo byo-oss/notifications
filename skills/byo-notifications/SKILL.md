@@ -36,6 +36,8 @@ Work through these in order. Each step ends on a check; move on only when it hol
 
 9. **Web push, only if asked for.** (0.12 and later.) Add `webPush: { vapid: { subject, publicKey, privateKey } }` to `inbox()` and route types to the built-in channel with `routes: { "<type>": [{ channel: "push" }] }`. Generate the key pair once with `generateVapidKeys()` and store the private key as a secret. Re-run the migration with `webPush` set in the config the CLI reads: it adds `pushSubscription` and nothing else. The app subscribes from the browser (the library never touches `navigator`): ask `authClient.webPushStatus()` for `vapidPublicKey`, register a service worker, call `Notification.requestPermission()` from the tap handler, `pushManager.subscribe({ userVisibleOnly: true, applicationServerKey })`, then `authClient.subscribeWebPush(subscription)`. The service worker must call `showNotification` for every push. Done when a routed notification reaches a real device, and a test using `fakePushTransport()` (from `@byo-oss/notifications/testing`) shows `transport.sent` after `processDeliveries`. Rules: subscription rows are credentials (never log or export them, never log an endpoint), send generic titles and no body for private content, call `unsubscribeWebPush` on sign-out, and never add a `web-push` package. `llms.txt` has the delivery rules and the key-rotation steps.
 
+10. **Preferences, only if asked for.** (0.15 and later.) Pass `types` to `inbox()`: `{ type, label, description?, category?, required?, requiredReason?, rules? }` per notification type, where `rules` are the default delivery rules (the same shape as `routes`, which still overrides them). Re-run the migration with `types` set in the config the CLI reads: it adds `notificationPreference`. Render `<NotificationPreferences client={authClient} />` from `@byo-oss/notifications/react` on a settings page, or build one with `useNotificationPreferences(authClient)`. Done when turning a type off in the UI stops its email (the delivery shows `skipped` with detail `preference`) and a required type's checkboxes are disabled. Rules: preferences store opt-outs only; turning in-app off means `notify` creates nothing for that user; a catalog entry with no `rules` is in-app only even if `routes["*"]` is set; the endpoints answer `PREFERENCES_DISABLED` without `types`; `exportNotificationPreferencesData` and `deleteNotificationPreferences` throw without it. On uninstall, drop `notificationPreference` too.
+
 ## Rules
 
 - Address people by better-auth user id and organizations by `organizationId`. A recipient list of email addresses is a sign the call belongs elsewhere.
@@ -49,8 +51,15 @@ Work through these in order. Each step ends on a check; move on only when it hol
 A channel is `{ deliver(ctx) }`: resolve when the provider accepted the send, throw to retry, throw `PermanentDeliveryError` for a send that can never succeed, and leave `ctx` unchanged. Test it with the contract suite (vitest, ESM):
 
 ```ts
-import { testChannel } from "@byo-oss/notifications/testing"
-testChannel(() => myChannel({ client: fake }), { failing: () => myChannel({ client: rejecting }) })
+import type { InboxChannel } from "@byo-oss/notifications";
+import { testChannel } from "@byo-oss/notifications/testing";
+
+// your own channel and two fake clients
+declare function myChannel(options: { client: unknown }): InboxChannel;
+declare const fake: unknown;
+declare const rejecting: unknown;
+
+testChannel(() => myChannel({ client: fake }), { failing: () => myChannel({ client: rejecting }) });
 ```
 
 Done when the suite passes.

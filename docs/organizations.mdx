@@ -8,6 +8,10 @@ order: 1
 With the better-auth [organization plugin](https://better-auth.com/docs/plugins/organization) enabled, you can address an org instead of a user. One notification is created per member (fan-out on write), each stamped with `organizationId`.
 
 ```ts title="app/api/webhooks/stripe.ts"
+import { auth } from "../../../lib/auth";
+
+declare const subscription: { metadata: { orgId: string } };
+
 // Stripe webhook: payment failed, so tell the org's admins
 await auth.api.notify({
   body: {
@@ -25,6 +29,11 @@ await auth.api.notify({
 To leave out the member who caused the event, pass `excludeUserIds`. If `roles` and `excludeUserIds` leave nobody, `notify` returns `{ count: 0, notifications: [] }`. An organization with no members at all still throws.
 
 ```ts title="app/actions/comments.ts"
+import { auth } from "../../lib/auth";
+
+declare const post: { id: string; orgId: string };
+declare const session: { user: { id: string; name: string } };
+
 // A comment in an org: tell every member except the author
 await auth.api.notify({
   body: {
@@ -42,6 +51,10 @@ await auth.api.notify({
 Pass `userId` together with `organizationId` to notify one member in the org's context. It writes a single row stamped with `organizationId`, so it shows up under that org's `organizationId` filter. `notify` throws if the user is not a member.
 
 ```ts title="app/actions/tasks.ts"
+import { auth } from "../../lib/auth";
+
+declare const task: { id: string; assigneeId: string; orgId: string };
+
 await auth.api.notify({
   body: {
     userId: task.assigneeId,
@@ -69,6 +82,10 @@ If you delete organizations or members some other way (a script, an admin tool, 
 
 ```ts title="scripts/remove-org.ts"
 import { deleteMemberData, deleteOrganizationData } from "@byo-oss/notifications";
+import { auth } from "../lib/auth";
+
+declare const userId: string;
+declare const organizationId: string;
 
 await deleteOrganizationData(auth, organizationId);
 await deleteMemberData(auth, { userId, organizationId });
@@ -80,7 +97,13 @@ With [`@byo-oss/core`](https://github.com/byo-oss/core), call its `deleteOrganiz
 
 Called inside a better-auth transaction, they run in it: their deletes commit or roll back with the rest of it. That's how to clean up when a member is removed inside one, for example in a `@better-auth/scim` projection, which runs in the directory's transaction when it deprovisions someone:
 
-```ts title="lib/auth.ts"
+```ts title="lib/scim-projection.ts"
+import { deleteMemberData } from "@byo-oss/notifications";
+import { auth } from "./auth";
+
+declare const userId: string;
+declare const organizationId: string;
+
 // in your SCIM projection, after deleting the member row with `database`
 await deleteMemberData(auth, { userId, organizationId });
 ```

@@ -50,7 +50,8 @@
     "test": "vitest run",
     "test:dist": "vitest run --config vitest.dist.config.ts",
     "typecheck": "tsc --noEmit",
-    "lint": "biome check ."
+    "lint": "biome check .",
+    "docs:check": "node scripts/check-docs-samples.mjs"
   },
   "keywords": [
     "better-auth",
