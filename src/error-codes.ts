@@ -15,4 +15,10 @@ export const INBOX_ERROR_CODES = defineErrorCodes({
   PUSH_ENDPOINT_NOT_ALLOWED: "This push endpoint is not allowed",
   PUSH_KEYS_INVALID: "The push subscription keys are not valid",
   PUSH_SUBSCRIPTION_FAILED: "The push subscription could not be saved",
+  UNKNOWN_NOTIFICATION_TYPE: "This notification type is not in the catalog",
+  UNKNOWN_CHANNEL: "This channel is not available for this notification type",
+  REQUIRED_NOTIFICATION_TYPE:
+    "This notification type is required and can't be turned off",
+  PREFERENCES_DISABLED:
+    "Notification preferences need the types option on inbox()",
 });

@@ -34,6 +34,10 @@ import {
   processDeliveries,
   unreadCount,
 } from "./routes";
+import {
+  getNotificationPreferences,
+  setNotificationPreference,
+} from "./routes/preferences";
 import { preferenceSchema, pushSchema, schema } from "./schema";
 
 /**
@@ -241,6 +245,8 @@ export const inbox = <Channel extends string = string>(
       markSeen: markSeen(),
       markAllRead: markAllRead(),
       unreadCount: unreadCount(opts),
+      getNotificationPreferences: getNotificationPreferences(opts),
+      setNotificationPreference: setNotificationPreference(opts),
       ...(webPush
         ? {
             subscribeWebPush: subscribeWebPush(webPush),

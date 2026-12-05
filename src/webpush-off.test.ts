@@ -4,7 +4,9 @@ import { inbox } from "./index";
 import { createTestAuth } from "./test-utils";
 
 // What `inbox()` looked like in 0.11.4. Without the `webPush` option none of
-// this may change: no new tables, no new fields, no new routes, no new keys.
+// this may change: no new tables, no new fields, no push routes, no push keys.
+// The two preference endpoints (0.15) are always registered: without `types`
+// they answer PREFERENCES_DISABLED rather than 404.
 describe("inbox() without webPush", () => {
   it("creates only the three 0.11 tables", () => {
     const tables = getAuthTables({ plugins: [inbox()] });
@@ -213,6 +215,10 @@ describe("inbox() without webPush", () => {
     );
     expect(endpoints).toMatchInlineSnapshot(`
       {
+        "getNotificationPreferences": {
+          "method": "GET",
+          "path": "/inbox/preferences",
+        },
         "listNotifications": {
           "method": "GET",
           "path": "/inbox/list",
@@ -237,6 +243,10 @@ describe("inbox() without webPush", () => {
           "method": "POST",
           "path": null,
         },
+        "setNotificationPreference": {
+          "method": "POST",
+          "path": "/inbox/preferences/set",
+        },
         "unreadCount": {
           "method": "GET",
           "path": "/inbox/unread-count",
@@ -253,12 +263,14 @@ describe("inbox() without webPush", () => {
         .sort(),
     ).toMatchInlineSnapshot(`
       [
+        "getNotificationPreferences",
         "listNotifications",
         "markAllRead",
         "markRead",
         "markSeen",
         "notify",
         "processDeliveries",
+        "setNotificationPreference",
         "unreadCount",
       ]
     `);

@@ -30,6 +30,20 @@ function subscriptionBody(subscription: WebPushSubscriptionLike) {
 const endpointOf = (subscription: WebPushSubscriptionLike) =>
   subscriptionBody(subscription).endpoint;
 
+export type NotificationPreferences = {
+  channels: string[];
+  types: {
+    type: string;
+    label: string;
+    description?: string;
+    category?: string;
+    required: boolean;
+    requiredReason?: string;
+    retired?: true;
+    channels: Record<string, { enabled: boolean; effective: boolean }>;
+  }[];
+};
+
 export const inboxClient = () => {
   return {
     id: "inbox",
@@ -40,6 +54,9 @@ export const inboxClient = () => {
       "/inbox/mark-read": "POST",
       "/inbox/mark-seen": "POST",
       "/inbox/mark-all-read": "POST",
+      // notification preferences, present when the server sets inbox({ types })
+      "/inbox/preferences": "GET",
+      "/inbox/preferences/set": "POST",
       // web push, present when the server sets inbox({ webPush })
       "/inbox/push/subscribe": "POST",
       "/inbox/push/unsubscribe": "POST",
@@ -47,6 +64,21 @@ export const inboxClient = () => {
     },
     // Thin wrappers over the web push endpoints (server option `webPush`).
     getActions: ($fetch) => ({
+      /** The signed-in user's preferences, per type and channel (server option `types`). */
+      getNotificationPreferences: () =>
+        $fetch<NotificationPreferences>("/inbox/preferences", {
+          method: "GET",
+        }),
+      /** Turns one type on or off on one channel for the signed-in user. */
+      setNotificationPreference: (input: {
+        type: string;
+        channel: string;
+        enabled: boolean;
+      }) =>
+        $fetch<{ type: string; channel: string; enabled: boolean }>(
+          "/inbox/preferences/set",
+          { method: "POST", body: input },
+        ),
       /** Saves a browser subscription for the signed-in user. */
       subscribeWebPush: (subscription: WebPushSubscriptionLike) =>
         $fetch<{ subscribed: true }>("/inbox/push/subscribe", {
