@@ -321,6 +321,7 @@ export const inbox = <Channel extends string = string>(
   } satisfies ByoPlugin<BetterAuthPlugin>;
 };
 
+export type { NotificationTypeEntry } from "./catalog";
 export {
   type AuthWithContext,
   deleteMemberData,
@@ -361,7 +362,6 @@ export type {
   PushResponse,
   PushTransport,
 } from "./push/transport";
-export type { NotificationTypeEntry } from "./catalog";
 export type {
   DeliveryStatus,
   Notification,
