@@ -6,6 +6,7 @@ import type {
   Where,
 } from "better-auth";
 import { findManyIn, IN_CHUNK } from "./adapter";
+import { type ResolvedTypeEntry, ruleFor, rulesFor } from "./catalog";
 import { deliveryFailed, emit } from "./events";
 import { isPermanent } from "./permanent";
 import type {
@@ -78,6 +79,10 @@ export type ResolvedDeliveryOptions = {
   appUrl: string | undefined;
   channels: Record<string, InboxChannel>;
   routes: Record<string, DeliveryRule[]>;
+  /** Resolved notification type catalog, keyed by type; empty without `types`. */
+  catalog: ReadonlyMap<string, ResolvedTypeEntry>;
+  /** True when `types` is non-empty. */
+  preferences: boolean;
   shouldDeliver: ShouldDeliver | undefined;
   presenceWindow: number;
   maxAttempts: number;
@@ -98,17 +103,6 @@ export const durationMs = (d: Duration) =>
 
 export const hasChannels = (options: ResolvedDeliveryOptions) =>
   Object.keys(options.channels).length > 0;
-
-const rulesFor = (options: ResolvedDeliveryOptions, type: string) =>
-  options.routes[type] ?? options.routes["*"] ?? [];
-
-// init rejects a type listing one channel twice, so this lookup is unambiguous
-const ruleFor = (
-  options: ResolvedDeliveryOptions,
-  type: string,
-  channel: string,
-): DeliveryRule | undefined =>
-  rulesFor(options, type).find((rule) => rule.channel === channel);
 
 /**
  * Records that the user is in the app. Called from the endpoints the inbox

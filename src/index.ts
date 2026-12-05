@@ -5,6 +5,7 @@ import type {
   InferOptionSchema,
 } from "better-auth";
 import { mergeSchema } from "better-auth/db";
+import { type NotificationTypeEntry, resolveCatalog } from "./catalog";
 import {
   deleteMemberData as deleteInboxMemberData,
   deleteOrganizationData as deleteInboxOrgData,
@@ -62,6 +63,12 @@ export type InboxOptions<Channel extends string = string> = {
    * the fallback for types without an entry. Types with no rule stay in-app.
    */
   routes?: Record<string, DeliveryRule<NoInfer<Channel> | "push">[]>;
+  /**
+   * The notification types your app sends. Each entry's `rules` are that
+   * type's default delivery rules; `routes[type]` overrides them. An entry
+   * without rules stays in-app, even when `routes["*"]` is set.
+   */
+  types?: NotificationTypeEntry<Channel>[];
   /** Return false to skip a delivery, e.g. from your own preferences store. */
   shouldDeliver?: ShouldDeliver;
   /**
@@ -116,6 +123,21 @@ export const inbox = <Channel extends string = string>(
     ...(options.channels ?? {}),
     ...(webPush ? { push: webPush.channel } : {}),
   };
+  const types = options.types ?? [];
+  if (types.length > 0) {
+    if ("inApp" in channels) {
+      throw new Error(
+        '[@byo-oss/notifications] channels.inApp is reserved when types is set: "inApp" names the in-app inbox',
+      );
+    }
+    for (const name of Object.keys(channels)) {
+      if (name.length > 191) {
+        throw new Error(
+          `[@byo-oss/notifications] channel "${name.slice(0, 40)}..." is longer than 191 characters`,
+        );
+      }
+    }
+  }
   const routes = options.routes ?? {};
   // the sweep's default limit; processDeliveries takes 1 to 1000 too
   if (
@@ -153,11 +175,14 @@ export const inbox = <Channel extends string = string>(
       seen.add(rule.channel);
     }
   }
+  const catalog = resolveCatalog(types, routes, channels);
   const opts = {
     maxFanout: options.maxFanout ?? 1000,
     appUrl: options.appUrl?.replace(/\/+$/, ""),
     channels,
     routes,
+    catalog,
+    preferences: types.length > 0,
     shouldDeliver: options.shouldDeliver,
     presenceWindow: options.presenceWindow ?? 120_000,
     maxAttempts: options.maxAttempts ?? 5,
