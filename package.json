@@ -1,7 +1,7 @@
 {
   "name": "@byo-oss/notifications",
-  "version": "0.14.0",
-  "description": "In-app notifications for better-auth apps. One plugin, one migration, one component — notifications live in your database, addressed to your users.",
+  "version": "0.15.0",
+  "description": "In-app notifications for better-auth apps. One plugin, one migration, one component \u2014 notifications live in your database, addressed to your users.",
   "license": "MIT",
   "author": "Jarod Stewart",
   "type": "module",
@@ -49,7 +49,9 @@
     "build": "rm -rf dist && tsup && node -e \"['index.d.ts','client.d.ts','wraps.d.ts','mailer.d.ts','testing.d.ts','react/index.d.ts','react/index.js','index.js','client.js','wraps.js','mailer.js','testing.js'].forEach(f => require('fs').accessSync('dist/' + f))\"",
     "test": "vitest run",
     "test:dist": "vitest run --config vitest.dist.config.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "docs:check": "node scripts/check-docs-samples.mjs"
   },
   "keywords": [
     "better-auth",
@@ -94,6 +96,7 @@
   "devDependencies": {
     "@better-auth/core": "1.7.16",
     "@better-auth/memory-adapter": "1.7.16",
+    "@biomejs/biome": "^2.5.15",
     "@testing-library/react": "^16.3.2",
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",

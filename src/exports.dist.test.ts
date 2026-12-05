@@ -115,7 +115,12 @@ describe("the scanner", () => {
        const e = 'import x from "@wraps.dev/email"';`,
     ).map((r) => `${r.kind}:${r.specifier}`);
     expect(refs.sort()).toEqual(
-      ["static:kept-a", "static:kept-b", "static:kept-c", "dynamic:kept-d"].sort(),
+      [
+        "static:kept-a",
+        "static:kept-b",
+        "static:kept-c",
+        "dynamic:kept-d",
+      ].sort(),
     );
   });
 });
@@ -177,15 +182,12 @@ describe("the channel entries stay free of the plugin's runtime", () => {
 
 describe("web push uses WebCrypto only", () => {
   const NODE_CRYPTO = ["node:crypto", "crypto", "web-push"] as const;
-  it.each([
-    "index.js",
-    "index.cjs",
-    "client.js",
-    "client.cjs",
-    "testing.js",
-  ])("%s reaches no node:crypto and no web-push package", (entry) => {
-    expect(reaches(entry, NODE_CRYPTO)).toEqual([]);
-  });
+  it.each(["index.js", "index.cjs", "client.js", "client.cjs", "testing.js"])(
+    "%s reaches no node:crypto and no web-push package",
+    (entry) => {
+      expect(reaches(entry, NODE_CRYPTO)).toEqual([]);
+    },
+  );
 
   it.each(["index.js", "index.cjs", "client.js", "client.cjs"])(
     "%s never touches the browser's navigator",
@@ -213,6 +215,7 @@ describe("web push uses WebCrypto only", () => {
     const mod = await import(pathToFile("testing.js"));
     expect(typeof mod.fakePushTransport).toBe("function");
     expect(typeof mod.fakePushSubscription).toBe("function");
+    expect(typeof mod.markAway).toBe("function");
   });
 });
 
@@ -240,6 +243,32 @@ describe("package.json", () => {
     const missing = wanted.filter((p) => !existsSync(resolve(root, p)));
     expect(missing).toEqual([]);
   });
+});
+
+describe("the built entries export the notification preference names", () => {
+  const require = createRequire(import.meta.url);
+
+  it.each(["index.js", "index.cjs"])(
+    "%s exports the data export and delete functions",
+    async (entry) => {
+      const mod = entry.endsWith(".cjs")
+        ? require(join(dist, entry))
+        : await import(pathToFile(entry));
+      expect(typeof mod.exportNotificationPreferencesData).toBe("function");
+      expect(typeof mod.deleteNotificationPreferences).toBe("function");
+    },
+  );
+
+  it.each(["react/index.js", "react/index.cjs"])(
+    "%s exports the preferences hook and component",
+    async (entry) => {
+      const mod = entry.endsWith(".cjs")
+        ? require(join(dist, entry))
+        : await import(pathToFile(entry));
+      expect(typeof mod.useNotificationPreferences).toBe("function");
+      expect(typeof mod.NotificationPreferences).toBe("function");
+    },
+  );
 });
 
 describe("the built ./mailer entry", () => {

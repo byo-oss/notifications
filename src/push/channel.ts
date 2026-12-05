@@ -29,7 +29,10 @@ export type PushChannelSettings = {
  */
 export async function topicFor(notificationId: string): Promise<string> {
   const digest = new Uint8Array(
-    await globalThis.crypto.subtle.digest("SHA-256", utf8(notificationId) as BufferSource),
+    await globalThis.crypto.subtle.digest(
+      "SHA-256",
+      utf8(notificationId) as BufferSource,
+    ),
   );
   return toBase64Url(digest).slice(0, 32);
 }

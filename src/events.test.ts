@@ -6,8 +6,8 @@ import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import type { DeliveryContext, InboxChannel, SweepResult } from "./delivery";
 import {
   type DeliveryFailedEvent,
-  inbox,
   type InboxOptions,
+  inbox,
   NOTIFICATIONS_EVENT_TYPES,
   type NotificationCreatedEvent,
   type NotificationsEvent,
@@ -332,17 +332,21 @@ describe("a failing handler", () => {
     expect(logs.onEventFailures("notifications.delivery.failed")).toBe(1);
   }
 
-  it.each(handlers)("that %s never fails notify outside a transaction", async (_, h) =>
-    notifyFlow(h, false),
+  it.each(handlers)(
+    "that %s never fails notify outside a transaction",
+    async (_, h) => notifyFlow(h, false),
   );
-  it.each(handlers)("that %s never fails notify in a committed transaction", async (_, h) =>
-    notifyFlow(h, true),
+  it.each(handlers)(
+    "that %s never fails notify in a committed transaction",
+    async (_, h) => notifyFlow(h, true),
   );
-  it.each(handlers)("that %s never fails processDeliveries outside a transaction", async (_, h) =>
-    sweepFlow(h, false),
+  it.each(handlers)(
+    "that %s never fails processDeliveries outside a transaction",
+    async (_, h) => sweepFlow(h, false),
   );
-  it.each(handlers)("that %s never fails processDeliveries in a committed transaction", async (_, h) =>
-    sweepFlow(h, true),
+  it.each(handlers)(
+    "that %s never fails processDeliveries in a committed transaction",
+    async (_, h) => sweepFlow(h, true),
   );
 
   it("never fails notify or a sweep when the logger throws too", async () => {
@@ -425,14 +429,17 @@ describe("event shape", () => {
       });
     }
     expect(created.filter((e) => e.organizationId === org.id)).toHaveLength(3);
-    expect(created.filter((e) => e.organizationId === undefined)).toHaveLength(1);
+    expect(created.filter((e) => e.organizationId === undefined)).toHaveLength(
+      1,
+    );
 
     const deliveries = await rows<NotificationDelivery>(
       auth,
       "notificationDelivery",
     );
     const failed = events.filter(
-      (e): e is DeliveryFailedEvent => e.type === "notifications.delivery.failed",
+      (e): e is DeliveryFailedEvent =>
+        e.type === "notifications.delivery.failed",
     );
     expect(failed).toHaveLength(4);
     for (const event of failed) {
@@ -532,19 +539,21 @@ describe("stale leases", () => {
     const { auth, events } = await seed(3);
     await makeStale(auth, 2);
 
-    expect(await auth.api.processDeliveries({ body: { limit: 2 } })).toMatchObject(
-      { hasMore: true },
-    );
+    expect(
+      await auth.api.processDeliveries({ body: { limit: 2 } }),
+    ).toMatchObject({ hasMore: true });
     expect(unfinished(events)).toHaveLength(2);
-    const statuses = (await rows<NotificationDelivery>(auth, "notificationDelivery"))
+    const statuses = (
+      await rows<NotificationDelivery>(auth, "notificationDelivery")
+    )
       .map((d) => d.status)
       .sort();
     // the third stays "sending", never re-pended past maxAttempts
     expect(statuses).toEqual(["failed", "failed", "sending"]);
 
-    expect(await auth.api.processDeliveries({ body: { limit: 2 } })).toMatchObject(
-      { hasMore: false },
-    );
+    expect(
+      await auth.api.processDeliveries({ body: { limit: 2 } }),
+    ).toMatchObject({ hasMore: false });
     expect(unfinished(events)).toHaveLength(3);
   });
 
@@ -573,11 +582,17 @@ describe("stale leases", () => {
   it("fails movable exhausted leases behind a full page it can't move", async () => {
     const { auth, events } = await seed(1);
     const { adapter } = await auth.$context;
-    const [first] = await rows<NotificationDelivery>(auth, "notificationDelivery");
+    const [first] = await rows<NotificationDelivery>(
+      auth,
+      "notificationDelivery",
+    );
     // 92 deliveries: a first page (90, IN_CHUNK) that can't be moved, then 2
     const { id: _, ...copy } = first!;
     for (let i = 0; i < 91; i++) {
-      await adapter.create({ model: "notificationDelivery", data: { ...copy } });
+      await adapter.create({
+        model: "notificationDelivery",
+        data: { ...copy },
+      });
     }
     await makeStale(auth, 2);
     const order = await adapter.findMany<NotificationDelivery>({
@@ -600,15 +615,22 @@ describe("stale leases", () => {
     } finally {
       adapter.updateMany = updateMany;
     }
-    expect(unfinished(events).map((e) => e.subject.id).sort()).toEqual(
-      [...movable].sort(),
+    expect(
+      unfinished(events)
+        .map((e) => e.subject.id)
+        .sort(),
+    ).toEqual([...movable].sort());
+    const after = await rows<NotificationDelivery>(
+      auth,
+      "notificationDelivery",
     );
-    const after = await rows<NotificationDelivery>(auth, "notificationDelivery");
     expect(
       after.filter((d) => movable.includes(d.id)).map((d) => d.status),
     ).toEqual(["failed", "failed"]);
     expect(
-      after.filter((d) => blocked.has(d.id)).every((d) => d.status === "sending"),
+      after
+        .filter((d) => blocked.has(d.id))
+        .every((d) => d.status === "sending"),
     ).toBe(true);
   });
 

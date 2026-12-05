@@ -5,7 +5,7 @@
     "": {
       "name": "better-inbox-example-tanstack-start",
       "dependencies": {
-        "@byo-oss/notifications": "^0.7.0",
+        "@byo-oss/notifications": "^0.15.0",
         "@tanstack/react-router": "^1.170.44",
         "@tanstack/react-start": "^1.169.2",
         "better-auth": "^1.7.16",
@@ -25,6 +25,9 @@
         "vite": "^8.3.4",
       },
     },
+  },
+  "overrides": {
+    "@byo-oss/notifications": "file:./.tarballs/byo-oss-notifications-0.15.0.tgz",
   },
   "packages": {
     "@ai-sdk/provider": ["@ai-sdk/provider@4.0.26", "", { "dependencies": { "json-schema": "^0.4.0" } }, "sha512-BZ443uBEq6HuMA+Z4b7Hpm65GpZSo7pWqnYqpf/7tAO3C48JbtvAhOE2JnODFj+jodsZzfRHkAyQb64xuD2tZQ=="],
@@ -79,7 +82,11 @@
 
     "@better-fetch/fetch": ["@better-fetch/fetch@1.3.3", "", {}, "sha512-U6SlDt/GUWtK2JAxS/NhdoYTEim+EL1G5byz2TUj83KjLZBUpYzb5SmX0aXaCnbGkAjFKnV/o/0+cyXMbEcqqg=="],
 
-    "@byo-oss/notifications": ["@byo-oss/notifications@0.7.0", "", { "dependencies": { "zod": "^4.4.3" }, "peerDependencies": { "@wraps.dev/email": ">=0.15.0", "better-auth": "^1.6.23", "react": ">=18" }, "optionalPeers": ["@wraps.dev/email", "react"] }, "sha512-sDCl4naaBEBjF6BfJWV+wjfj1J1yEBxNpU3XZ/m7jA0OQ6frDUgKjrjPrBwv2EDYNsVKivJTmkNUAlWO9lROHg=="],
+    "@byo-oss/core": ["@byo-oss/core@0.2.0", "", { "peerDependencies": { "better-auth": "^1.7.16" } }, "sha512-ex/nxoJPKgDTpz3dXZje38i2Vcr0B6mpYxPF98NWKCk9gTxQstceulPN3Vs2dpwJYQ9hpLPqxE63+qHx+vH+AQ=="],
+
+    "@byo-oss/mailer": ["@byo-oss/mailer@0.2.0", "", { "peerDependencies": { "@aws-sdk/client-sesv2": "^3.527.0", "@opencoredev/email-sdk": "^3.0.0", "@wraps.dev/email": ">=0.15.1", "vitest": ">=3" }, "optionalPeers": ["@aws-sdk/client-sesv2", "@opencoredev/email-sdk", "@wraps.dev/email", "vitest"] }, "sha512-X+u/G/IjZQ0NXA7emzQ1U0yO96u4Oc7pzXyyQR8fcrQePpvm3Xqiz9xYQxffK2JW7f8gw80K/qCXGWhDr2XvQg=="],
+
+    "@byo-oss/notifications": ["@byo-oss/notifications@./.tarballs/byo-oss-notifications-0.15.0.tgz", { "dependencies": { "@byo-oss/core": "^0.2.0", "@byo-oss/mailer": "^0.2.0", "zod": "^4.6.6" }, "peerDependencies": { "@better-auth/core": "^1.7.16", "@wraps.dev/email": ">=0.15.1", "better-auth": "^1.7.16", "react": ">=18", "vitest": "^4.1.12 || >=5.0.3" }, "optionalPeers": ["@wraps.dev/email", "react", "vitest"] }, "sha512-QKGrmjFRIMorNZGA9TVoRDzR41J4De+2muthHG6PkgID5/x1n2Ldg33xyW9e7c+7qbvABNnH25oy2zDy6sLxwQ=="],
 
     "@clack/core": ["@clack/core@1.5.1", "", { "dependencies": { "fast-wrap-ansi": "^0.2.0", "sisteransi": "^1.0.5" } }, "sha512-iHTrHA8MtVuLl2TfZySmcKv1qO2PoyC9Z7pfSDozEuV5vtY3/wcOPKJXlqJ5Oq2Cx5DDGQGAMVx6HZfRRoVEbQ=="],
 

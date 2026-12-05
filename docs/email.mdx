@@ -19,7 +19,10 @@ npm install @byo-oss/mailer @wraps.dev/email
 import { inbox } from "@byo-oss/notifications";
 import { mailerChannel } from "@byo-oss/notifications/mailer";
 import { wrapsMailer } from "@byo-oss/mailer/wraps";
+import { betterAuth } from "better-auth";
 
+export const auth = betterAuth({
+  plugins: [
 inbox({
   appUrl: "https://app.acme.com", // turns href "/settings/billing" into a link
   channels: {
@@ -34,6 +37,8 @@ inbox({
     // at most one email an hour per user, however often it fires
     "run.failed": [{ channel: "email", ifUnreadAfter: { minutes: 15 }, throttle: { hours: 1 } }],
   },
+}),
+  ],
 });
 ```
 
@@ -90,6 +95,8 @@ A plugin can't run jobs. Delayed emails and retries go out when you call `proces
 
 ```ts title="app/api/cron/inbox/route.ts"
 // Vercel Cron, a worker, a queue: anything that calls this
+import { auth } from "../../../../lib/auth";
+
 export async function GET() {
   const result = await auth.api.processDeliveries({});
   return Response.json(result); // { sent, skipped, retrying, failed, hasMore }
@@ -114,7 +121,7 @@ A worker that dies mid-send has its delivery retried five minutes later. A crash
 
 ## Opting out
 
-There are no built-in preferences yet. `shouldDeliver: ({ notification, user, channel }) => boolean | Promise<boolean>` lets you check your own before each send. Return `false` to skip the delivery.
+Per-user opt-outs are built in once you pass `types`: see [Preferences](/docs/notifications/preferences). For your own checks, `shouldDeliver: ({ notification, user, channel }) => boolean | Promise<boolean>` lets you check your own before each send. Return `false` to skip the delivery.
 
 ## Checking what went out
 

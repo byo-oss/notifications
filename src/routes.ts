@@ -1,5 +1,9 @@
 import { type AuthContext, getCurrentAdapter, type Where } from "better-auth";
-import { APIError, createAuthEndpoint, sessionMiddleware } from "better-auth/api";
+import {
+  APIError,
+  createAuthEndpoint,
+  sessionMiddleware,
+} from "better-auth/api";
 import * as z from "zod";
 import { chunk } from "./adapter";
 import {
@@ -11,6 +15,7 @@ import {
 } from "./delivery";
 import { INBOX_ERROR_CODES } from "./error-codes";
 import { emit, notificationCreated } from "./events";
+import { findInAppOptOuts } from "./preferences/store";
 import type { Notification } from "./schema";
 
 // the plugin's own event types; a notification of one could feed an onEvent
@@ -96,8 +101,26 @@ export const notify = (options: ResolvedInboxOptions) =>
           },
         });
 
+      // in-app off means off everywhere: a user who turned the type off in the
+      // inbox gets no row, so no deliveries either. Required types ignore it.
+      const required = options.catalog.get(payload.type)?.required === true;
+      const createForAllowed = async (targetUserIds: string[]) => {
+        let allowed = targetUserIds;
+        if (options.preferences && !required && targetUserIds.length > 0) {
+          const off = await findInAppOptOuts(
+            adapter,
+            payload.type,
+            targetUserIds,
+          );
+          allowed = targetUserIds.filter((id) => !off.has(id));
+        }
+        const notifications: Notification[] = [];
+        for (const id of allowed) notifications.push(await createFor(id));
+        return created(notifications);
+      };
+
       if (!organizationId) {
-        return created([await createFor(userId!)]);
+        return createForAllowed([userId!]);
       }
 
       const hasOrgPlugin = ctx.context.options.plugins?.some(
@@ -124,7 +147,7 @@ export const notify = (options: ResolvedInboxOptions) =>
             INBOX_ERROR_CODES.USER_NOT_IN_ORGANIZATION,
           );
         }
-        return created([await createFor(userId)]);
+        return createForAllowed([userId]);
       }
 
       const members = await adapter.findMany<{
@@ -159,11 +182,7 @@ export const notify = (options: ResolvedInboxOptions) =>
               .some((role) => roles.includes(role))),
       );
 
-      const notifications: Notification[] = [];
-      for (const member of targets) {
-        notifications.push(await createFor(member.userId));
-      }
-      return created(notifications);
+      return createForAllowed(targets.map((member) => member.userId));
     },
   );
 
@@ -197,7 +216,10 @@ async function heartbeat(
   try {
     await touchPresence(context, context.session.user.id);
   } catch (error) {
-    context.logger.error("[@byo-oss/notifications] failed to record presence", error);
+    context.logger.error(
+      "[@byo-oss/notifications] failed to record presence",
+      error,
+    );
   }
 }
 
@@ -219,8 +241,12 @@ export const listNotifications = () =>
       use: [sessionMiddleware],
     },
     async (ctx) => {
-      const { filter = "all", limit = 20, offset = 0, organizationId } =
-        ctx.query ?? {};
+      const {
+        filter = "all",
+        limit = 20,
+        offset = 0,
+        organizationId,
+      } = ctx.query ?? {};
       const where: Where[] = [
         { field: "userId", value: ctx.context.session.user.id },
       ];

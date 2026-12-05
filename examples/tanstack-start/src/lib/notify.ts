@@ -17,3 +17,19 @@ export const notifyMe = createServerFn({ method: "POST" }).handler(async () => {
     },
   });
 });
+
+// A type the user can opt out of, for the preferences page.
+export const notifyComment = createServerFn({ method: "POST" }).handler(
+  async () => {
+    const session = await auth.api.getSession({ headers: getRequestHeaders() });
+    if (!session) throw new Error("Not authenticated");
+
+    await auth.api.notify({
+      body: {
+        userId: session.user.id,
+        type: "comment.created",
+        title: "Someone commented on your post",
+      },
+    });
+  },
+);

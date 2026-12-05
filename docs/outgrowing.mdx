@@ -25,6 +25,23 @@ Neither Knock nor Novu documents a way to import past notifications. Their messa
 | `createdAt` | not settable | not settable |
 | `notificationDelivery`, `inboxPresence` | no equivalent; stays here | no equivalent; stays here |
 
+<Next>
+
+With `types`, you also have a catalog and per-user preferences to carry over:
+
+| Here | Knock | Novu |
+|------|-------|------|
+| `types[].type` | [workflow](https://docs.knock.app/concepts/workflows) key | `workflowId` |
+| `types[].category` | the PreferenceSet's `categories` key, when your workflows share that category | no direct equivalent; a per-workflow preference covers it |
+| `notificationPreference` rows (`exportNotificationPreferencesData`) | a user's [PreferenceSet](https://docs.knock.app/preferences/overview): `workflows[type].channel_types[channel] = false` for a type-and-channel row | subscriber preferences for that workflow, with that channel off |
+| `channel: "inApp"` row | `workflows[type] = false` (Knock's in-app channel key is `in_app_feed`) | the workflow off for that subscriber |
+| `required: true` | no flag in the preference set. The closest is the workflow setting "Override recipient preferences" | a `critical` workflow |
+| `rules` (default routes) | the workflow's channel steps | the workflow's steps |
+
+An opt-out row means "off", and no row means "on". Both tools also treat an unset preference as on. So you export only the opt-outs and write them as `false`. Preferences here have no org defaults and no digests, so there is nothing else to map.
+
+</Next>
+
 Knock is the more direct fit. Its tenants take `organizationId` as-is, and it documents setting message status through its API. Novu's [in-house migration guide](https://docs.novu.co/guides/migrate-from-in-house-to-novu) covers moving triggers one workflow at a time.
 
 ## Moving over

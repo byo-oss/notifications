@@ -1,8 +1,15 @@
 import type { ByoEventHandler } from "@byo-oss/core";
-import type { AuthContext, DBTransactionAdapter, User, Where } from "better-auth";
+import type {
+  AuthContext,
+  DBTransactionAdapter,
+  User,
+  Where,
+} from "better-auth";
 import { findManyIn, IN_CHUNK } from "./adapter";
+import { type ResolvedTypeEntry, ruleFor, rulesFor } from "./catalog";
 import { deliveryFailed, emit } from "./events";
 import { isPermanent } from "./permanent";
+import { prefetchOptOuts } from "./preferences/store";
 import type {
   InboxPresence,
   Notification,
@@ -73,6 +80,10 @@ export type ResolvedDeliveryOptions = {
   appUrl: string | undefined;
   channels: Record<string, InboxChannel>;
   routes: Record<string, DeliveryRule[]>;
+  /** Resolved notification type catalog, keyed by type; empty without `types`. */
+  catalog: ReadonlyMap<string, ResolvedTypeEntry>;
+  /** True when `types` is non-empty. */
+  preferences: boolean;
   shouldDeliver: ShouldDeliver | undefined;
   presenceWindow: number;
   maxAttempts: number;
@@ -93,17 +104,6 @@ export const durationMs = (d: Duration) =>
 
 export const hasChannels = (options: ResolvedDeliveryOptions) =>
   Object.keys(options.channels).length > 0;
-
-const rulesFor = (options: ResolvedDeliveryOptions, type: string) =>
-  options.routes[type] ?? options.routes["*"] ?? [];
-
-// init rejects a type listing one channel twice, so this lookup is unambiguous
-const ruleFor = (
-  options: ResolvedDeliveryOptions,
-  type: string,
-  channel: string,
-): DeliveryRule | undefined =>
-  rulesFor(options, type).find((rule) => rule.channel === channel);
 
 /**
  * Records that the user is in the app. Called from the endpoints the inbox
@@ -192,16 +192,18 @@ export async function scheduleDeliveries(
   if (rules.length === 0) return;
 
   const now = new Date();
-  const present = rules.some(
-    (rule) => rule.ifUnreadAfter && rule.sendNowIfAway !== false,
-  )
-    ? await presentUserIds(
-        adapter,
-        [...new Set(notifications.map((n) => n.userId))],
-        options,
-        now,
-      )
-    : new Set<string>();
+  // presenceWindow 0 (or less) means nobody counts as present, even a user
+  // whose poll carries this same instant
+  const present =
+    options.presenceWindow > 0 &&
+    rules.some((rule) => rule.ifUnreadAfter && rule.sendNowIfAway !== false)
+      ? await presentUserIds(
+          adapter,
+          [...new Set(notifications.map((n) => n.userId))],
+          options,
+          now,
+        )
+      : new Set<string>();
 
   const dueNow: NotificationDelivery[] = [];
   for (const notification of notifications) {
@@ -271,7 +273,9 @@ export async function processDueDeliveries(
     try {
       await options.beforeSweep(context);
     } catch {
-      context.logger.error("[@byo-oss/notifications] sweep housekeeping failed");
+      context.logger.error(
+        "[@byo-oss/notifications] sweep housekeeping failed",
+      );
     }
   }
   // A worker that died mid-send leaves its row in "sending". Release it first
@@ -411,7 +415,7 @@ async function attemptDeliveries(
   if (deliveries.length === 0) return result;
 
   // batchSize may exceed findMany's default 100 rows and D1's 100 parameters
-  const [notifications, users] = await Promise.all([
+  const [notifications, users, optOuts] = await Promise.all([
     findManyIn<Notification>(context.adapter, {
       model: "notification",
       field: "id",
@@ -422,6 +426,12 @@ async function attemptDeliveries(
       field: "id",
       values: deliveries.map((d) => d.userId),
     }),
+    options.preferences
+      ? prefetchOptOuts(
+          context.adapter,
+          deliveries.map((d) => d.userId),
+        )
+      : new Map<string, Set<string>>(),
   ]);
   const notificationsById = new Map(notifications.map((n) => [n.id, n]));
   const usersById = new Map(users.map((u) => [u.id, u]));
@@ -446,6 +456,7 @@ async function attemptDeliveries(
             delivery,
             notificationsById.get(delivery.notificationId),
             usersById.get(delivery.userId),
+            optOuts.get(delivery.userId),
             options,
           );
           if (outcome) result[outcome]++;
@@ -461,6 +472,8 @@ async function attemptDelivery(
   delivery: NotificationDelivery,
   notification: Notification | undefined,
   user: User | undefined,
+  /** The user's opt-outs, as `${type}\u0000${channel}`. */
+  optOuts: Set<string> | undefined,
   options: ResolvedDeliveryOptions,
 ): Promise<"sent" | "skipped" | "retrying" | "failed" | null> {
   const now = new Date();
@@ -514,6 +527,16 @@ async function attemptDelivery(
       ],
     });
     if (recent) return skip("throttled");
+  }
+  // an inApp opt-out turns the type off everywhere, so it also stops a
+  // delayed send scheduled before the user turned it off
+  if (
+    optOuts &&
+    options.catalog.get(delivery.type)?.required !== true &&
+    (optOuts.has(`${delivery.type}\u0000${delivery.channel}`) ||
+      optOuts.has(`${delivery.type}\u0000inApp`))
+  ) {
+    return skip("preference");
   }
   if (
     options.shouldDeliver &&

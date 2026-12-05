@@ -1,15 +1,27 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { PermanentDeliveryError } from "../permanent";
 import type { PushSubscriptionRow } from "../schema";
 import {
   deliveryContext,
+  type FakePushTransport,
   fakePushSubscription,
   fakePushTransport,
-  type FakePushTransport,
   testChannel,
 } from "../testing";
 import { createPushChannel, topicFor } from "./channel";
-import { createVapidSigner, generateVapidKeys, type VapidSigner } from "./crypto";
+import {
+  createVapidSigner,
+  generateVapidKeys,
+  type VapidSigner,
+} from "./crypto";
 import { DEFAULT_PUSH_HOSTS } from "./hosts";
 import type { PushStore } from "./store";
 import type { PushTransport } from "./transport";
@@ -29,7 +41,10 @@ let otherSigner: VapidSigner;
 beforeAll(async () => {
   const subject = "mailto:ops@example.test";
   signer = await createVapidSigner({ subject, ...(await generateVapidKeys()) });
-  otherSigner = await createVapidSigner({ subject, ...(await generateVapidKeys()) });
+  otherSigner = await createVapidSigner({
+    subject,
+    ...(await generateVapidKeys()),
+  });
 });
 
 function memoryStore(rows: PushSubscriptionRow[]) {
@@ -131,7 +146,12 @@ describe("push channel: what is sent", () => {
   it("sends one encrypted, VAPID-signed request with TTL, Urgency and Topic", async () => {
     const { channel, fake, devices } = await setup();
     const ctx = deliveryContext({
-      notification: { id: "n-42", title: "Briefing ready", body: null, href: "/chat/9" },
+      notification: {
+        id: "n-42",
+        title: "Briefing ready",
+        body: null,
+        href: "/chat/9",
+      },
       appUrl: "https://app.test",
     });
     await channel.deliver(ctx);
@@ -150,7 +170,13 @@ describe("push channel: what is sent", () => {
       /^vapid t=[\w-]+\.[\w-]+\.[\w-]+, k=[\w-]{87}$/,
     );
     const claims = JSON.parse(
-      atob(sent.authorization.split("t=")[1]!.split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/")),
+      atob(
+        sent.authorization
+          .split("t=")[1]!
+          .split(".")[1]!
+          .replace(/-/g, "+")
+          .replace(/_/g, "/"),
+      ),
     );
     expect(claims.aud).toBe("https://fcm.googleapis.com");
     expect(await devices[0]!.decrypt(sent)).toEqual({
@@ -179,7 +205,12 @@ describe("push channel: what is sent", () => {
   it("encrypts a body of any length within the 4096-byte limit", async () => {
     const { channel, fake } = await setup();
     await channel.deliver(
-      deliveryContext({ notification: { title: "t".repeat(9000), body: "\u{1F600}".repeat(9000) } }),
+      deliveryContext({
+        notification: {
+          title: "t".repeat(9000),
+          body: "\u{1F600}".repeat(9000),
+        },
+      }),
     );
     expect(fake.sent[0]!.body.length).toBeLessThanOrEqual(4096);
   });
@@ -188,11 +219,20 @@ describe("push channel: what is sent", () => {
     const { channel, fake, devices } = await setup();
     await channel.deliver(
       deliveryContext({
-        notification: { data: { token: "secret-token" }, type: "x.y", organizationId: "org-9" },
+        notification: {
+          data: { token: "secret-token" },
+          type: "x.y",
+          organizationId: "org-9",
+        },
       }),
     );
     const payload = await devices[0]!.decrypt(fake.sent[0]!);
-    expect(Object.keys(payload).sort()).toEqual(["body", "href", "id", "title"]);
+    expect(Object.keys(payload).sort()).toEqual([
+      "body",
+      "href",
+      "id",
+      "title",
+    ]);
   });
 
   it("does nothing, and resolves, for a user with no subscriptions", async () => {
@@ -212,11 +252,16 @@ describe("push channel: what is sent", () => {
 });
 
 describe("push channel: what the push service answers", () => {
-  it.each([404, 410])("%i deletes the subscription and resolves", async (status) => {
-    const { channel, store } = await setup({ transport: respondWith(status) });
-    await expect(channel.deliver(deliveryContext())).resolves.toBeUndefined();
-    expect(store.rows).toHaveLength(0);
-  });
+  it.each([404, 410])(
+    "%i deletes the subscription and resolves",
+    async (status) => {
+      const { channel, store } = await setup({
+        transport: respondWith(status),
+      });
+      await expect(channel.deliver(deliveryContext())).resolves.toBeUndefined();
+      expect(store.rows).toHaveLength(0);
+    },
+  );
 
   it("403 deletes the subscription and fails for good", async () => {
     const { channel, store } = await setup({ transport: respondWith(403) });
@@ -228,7 +273,9 @@ describe("push channel: what the push service answers", () => {
   it.each([429, 500, 502, 503, 504, 408])(
     "%i keeps the subscription and retries",
     async (status) => {
-      const { channel, store } = await setup({ transport: respondWith(status) });
+      const { channel, store } = await setup({
+        transport: respondWith(status),
+      });
       const error = await channel.deliver(deliveryContext()).catch((e) => e);
       expect(error).toBeInstanceOf(Error);
       expect(error).not.toBeInstanceOf(PermanentDeliveryError);
@@ -240,7 +287,9 @@ describe("push channel: what the push service answers", () => {
   it.each([400, 401, 413, 301, 302, 307])(
     "%i keeps the subscription and fails without retrying",
     async (status) => {
-      const { channel, store } = await setup({ transport: respondWith(status) });
+      const { channel, store } = await setup({
+        transport: respondWith(status),
+      });
       const error = await channel.deliver(deliveryContext()).catch((e) => e);
       expect(error).toBeInstanceOf(PermanentDeliveryError);
       expect(store.rows).toHaveLength(1);
@@ -282,7 +331,9 @@ describe("push channel: several devices", () => {
       urgency: "normal",
       allowedHosts: DEFAULT_PUSH_HOSTS,
     });
-    await expect(channelWith.deliver(deliveryContext())).resolves.toBeUndefined();
+    await expect(
+      channelWith.deliver(deliveryContext()),
+    ).resolves.toBeUndefined();
     // the 410 is gone; the 503 stays for the next notification
     expect(store.rows.map((r) => r.endpoint).sort()).toEqual(
       [devices[0]!.endpoint, devices[1]!.endpoint].sort(),
@@ -343,7 +394,10 @@ describe("push channel: several devices", () => {
   });
 
   it("resolves when every device is gone", async () => {
-    const { channel, store } = await setup({ devices: 2, transport: respondWith(410) });
+    const { channel, store } = await setup({
+      devices: 2,
+      transport: respondWith(410),
+    });
     await expect(channel.deliver(deliveryContext())).resolves.toBeUndefined();
     expect(store.rows).toHaveLength(0);
   });
@@ -370,7 +424,9 @@ describe("push channel: stale and refused rows", () => {
   });
 
   it("refuses an endpoint that is off allowedHosts at send time, deletes the row and fails", async () => {
-    const evil = await fakePushSubscription({ endpoint: "https://169.254.169.254/latest" });
+    const evil = await fakePushSubscription({
+      endpoint: "https://169.254.169.254/latest",
+    });
     const { channel, store, fake } = await setup({
       rows: () => [rowFor(evil)],
     });
@@ -381,7 +437,9 @@ describe("push channel: stale and refused rows", () => {
   });
 
   it("applies a narrowed allowedHosts to rows saved before it was", async () => {
-    const { channel, fake, store } = await setup({ allowedHosts: ["push.example.test"] });
+    const { channel, fake, store } = await setup({
+      allowedHosts: ["push.example.test"],
+    });
     await expect(channel.deliver(deliveryContext())).rejects.toBeInstanceOf(
       PermanentDeliveryError,
     );
@@ -402,12 +460,14 @@ describe("push channel: stale and refused rows", () => {
 });
 
 describe("push channel: secrets stay out of errors", () => {
-  const leaky = (endpoint: string): PushTransport => async () => {
-    // undici and others put the URL in the message and in the cause
-    throw new Error(`fetch failed for ${endpoint}`, {
-      cause: new Error(`connect ETIMEDOUT ${endpoint}`),
-    });
-  };
+  const leaky =
+    (endpoint: string): PushTransport =>
+    async () => {
+      // undici and others put the URL in the message and in the cause
+      throw new Error(`fetch failed for ${endpoint}`, {
+        cause: new Error(`connect ETIMEDOUT ${endpoint}`),
+      });
+    };
 
   it("carries no endpoint, key, title or body in any error it throws", async () => {
     const device = await fakePushSubscription();
@@ -445,7 +505,10 @@ describe("push channel: secrets stay out of errors", () => {
   });
 
   it("says only how many subscriptions failed and with which statuses", async () => {
-    const { channel } = await setup({ devices: 2, transport: respondWith(503, 429) });
+    const { channel } = await setup({
+      devices: 2,
+      transport: respondWith(503, 429),
+    });
     const error = await channel.deliver(deliveryContext()).catch((e) => e);
     expect(error.message).toBe(
       "web push failed for 2 of 2 subscriptions (503, 429), will retry",

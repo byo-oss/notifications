@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { useInbox, type InboxFetchClient } from "./use-inbox";
+import { type InboxFetchClient, useInbox } from "./use-inbox";
 
 function makeNotification(id: string, overrides: Record<string, unknown> = {}) {
   return {
@@ -29,7 +29,9 @@ function makeMockClient(
         error: null,
       }),
       markRead: vi.fn().mockResolvedValue({ data: {}, error: null }),
-      markAllRead: vi.fn().mockResolvedValue({ data: { count: 0 }, error: null }),
+      markAllRead: vi
+        .fn()
+        .mockResolvedValue({ data: { count: 0 }, error: null }),
       markSeen: vi.fn().mockResolvedValue({ data: { count: 0 }, error: null }),
     },
   } satisfies InboxFetchClient;
@@ -164,10 +166,7 @@ describe("useInbox", () => {
 
     // mount's refresh is still in flight; these join it
     await act(() =>
-      Promise.all([
-        result.current.refresh(),
-        result.current.refreshIfStale(),
-      ]),
+      Promise.all([result.current.refresh(), result.current.refreshIfStale()]),
     );
     expect(client.inbox.list).toHaveBeenCalledTimes(1);
 
@@ -186,7 +185,9 @@ describe("useInbox", () => {
     process.on("unhandledRejection", onUnhandled);
     try {
       const client = makeMockClient();
-      const { result } = renderHook(() => useInbox(client, { pollInterval: 20 }));
+      const { result } = renderHook(() =>
+        useInbox(client, { pollInterval: 20 }),
+      );
 
       await waitFor(() => expect(result.current.isLoading).toBe(false));
       expect(result.current.unreadCount).toBe(2);
@@ -243,7 +244,8 @@ describe("useInbox", () => {
   it("refetches when the filter changes", async () => {
     const client = makeMockClient();
     const { result, rerender } = renderHook(
-      ({ filter }: { filter: "unread" | "all" }) => useInbox(client, { filter }),
+      ({ filter }: { filter: "unread" | "all" }) =>
+        useInbox(client, { filter }),
       { initialProps: { filter: "all" as "unread" | "all" } },
     );
 
@@ -267,7 +269,10 @@ describe("useInbox", () => {
     const client = makeMockClient();
     type Count = { data: { count: number }; error: null };
     type List = {
-      data: { notifications: ReturnType<typeof makeNotification>[]; hasMore: boolean };
+      data: {
+        notifications: ReturnType<typeof makeNotification>[];
+        hasMore: boolean;
+      };
       error: null;
     };
     const counts: ((v: Count) => void)[] = [];
@@ -426,7 +431,10 @@ describe("useInbox", () => {
   });
 
   it("drops an unread count that started before markAllRead", async () => {
-    const client = makeMockClient([makeNotification("n1"), makeNotification("n2")]);
+    const client = makeMockClient([
+      makeNotification("n1"),
+      makeNotification("n2"),
+    ]);
     const { result } = renderHook(() => useInbox(client, { pollInterval: 0 }));
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.unreadCount).toBe(2);
@@ -453,7 +461,10 @@ describe("useInbox", () => {
   // The list is applied, not dropped: a notification that arrived since mount
   // must still show. Only the read the response predates is put back.
   it("keeps a read row read when a list started before markRead resolves", async () => {
-    const client = makeMockClient([makeNotification("n1"), makeNotification("n2")]);
+    const client = makeMockClient([
+      makeNotification("n1"),
+      makeNotification("n2"),
+    ]);
     const { result } = renderHook(() => useInbox(client, { pollInterval: 0 }));
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
@@ -515,7 +526,10 @@ describe("useInbox", () => {
   });
 
   it("does not un-read a row when a list started during the markRead POST resolves", async () => {
-    const client = makeMockClient([makeNotification("n1"), makeNotification("n2")]);
+    const client = makeMockClient([
+      makeNotification("n1"),
+      makeNotification("n2"),
+    ]);
     const { result } = renderHook(() => useInbox(client, { pollInterval: 0 }));
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
@@ -558,7 +572,10 @@ describe("useInbox", () => {
   // The panel-open refresh started before the click and lands while the POST
   // is still pending: its rows must not flip back to unread.
   it("keeps a row read when a list started before markRead resolves during the POST", async () => {
-    const client = makeMockClient([makeNotification("n1"), makeNotification("n2")]);
+    const client = makeMockClient([
+      makeNotification("n1"),
+      makeNotification("n2"),
+    ]);
     const { result } = renderHook(() => useInbox(client, { pollInterval: 0 }));
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
@@ -583,15 +600,22 @@ describe("useInbox", () => {
       }),
     );
     await act(() => refreshing);
-    expect(result.current.notifications.find((n) => n.id === "n1")?.read).toBe(true);
+    expect(result.current.notifications.find((n) => n.id === "n1")?.read).toBe(
+      true,
+    );
 
     await act(async () => post.resolve({ data: {}, error: null }));
     await act(() => marking);
-    expect(result.current.notifications.find((n) => n.id === "n1")?.read).toBe(true);
+    expect(result.current.notifications.find((n) => n.id === "n1")?.read).toBe(
+      true,
+    );
   });
 
   it("keeps every row read when a list started before markAllRead resolves during the POST", async () => {
-    const client = makeMockClient([makeNotification("n1"), makeNotification("n2")]);
+    const client = makeMockClient([
+      makeNotification("n1"),
+      makeNotification("n2"),
+    ]);
     const { result } = renderHook(() => useInbox(client, { pollInterval: 0 }));
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
@@ -626,7 +650,10 @@ describe("useInbox", () => {
   // The list was computed after the click but before the commit, so it still
   // has the row unread. Nothing else re-applies the read, so settle must.
   it("keeps a row read when a list started after markRead resolves before the POST does", async () => {
-    const client = makeMockClient([makeNotification("n1"), makeNotification("n2")]);
+    const client = makeMockClient([
+      makeNotification("n1"),
+      makeNotification("n2"),
+    ]);
     const { result } = renderHook(() => useInbox(client, { pollInterval: 0 }));
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
@@ -662,7 +689,10 @@ describe("useInbox", () => {
   });
 
   it("keeps every row read when a list started after markAllRead resolves before the POST does", async () => {
-    const client = makeMockClient([makeNotification("n1"), makeNotification("n2")]);
+    const client = makeMockClient([
+      makeNotification("n1"),
+      makeNotification("n2"),
+    ]);
     const { result } = renderHook(() => useInbox(client, { pollInterval: 0 }));
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
@@ -696,7 +726,10 @@ describe("useInbox", () => {
   // The POST settles after the scope has moved on. The other scope's rows must
   // not be marked read, and its count must be fetched after the settle.
   it("does not mark another scope's rows read when a markAllRead POST settles after a scope switch", async () => {
-    const client = makeMockClient([makeNotification("a1"), makeNotification("a2")]);
+    const client = makeMockClient([
+      makeNotification("a1"),
+      makeNotification("a2"),
+    ]);
     const { result, rerender } = renderHook(
       ({ organizationId }: { organizationId?: string }) =>
         useInbox(client, { organizationId, pollInterval: 0 }),
@@ -749,7 +782,9 @@ describe("useInbox", () => {
     const { result } = renderHook(() => useInbox(client, { pollInterval: 0 }));
     await waitFor(() => expect(result.current.unreadCount).toBe(1));
 
-    client.inbox.markAllRead.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    client.inbox.markAllRead.mockRejectedValueOnce(
+      new TypeError("Failed to fetch"),
+    );
     await act(async () => {
       await expect(result.current.markAllRead()).rejects.toThrow(
         "Failed to fetch",
@@ -766,7 +801,10 @@ describe("useInbox", () => {
   // The POST is pending when a refresh starts, so its list is computed before
   // the commit and still has n1 and n2 unread. n3 arrived after the commit.
   it("leaves a row that arrived during a markAllRead POST unread when its list resolves during the POST", async () => {
-    const client = makeMockClient([makeNotification("n1"), makeNotification("n2")]);
+    const client = makeMockClient([
+      makeNotification("n1"),
+      makeNotification("n2"),
+    ]);
     const { result } = renderHook(() => useInbox(client, { pollInterval: 0 }));
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
@@ -808,7 +846,10 @@ describe("useInbox", () => {
   // Same as above, but the list is still in flight when the POST settles. A
   // list from during the POST must not mark n3 read through the settle either.
   it("leaves a row that arrived during a markAllRead POST unread when its list resolves after the settle", async () => {
-    const client = makeMockClient([makeNotification("n1"), makeNotification("n2")]);
+    const client = makeMockClient([
+      makeNotification("n1"),
+      makeNotification("n2"),
+    ]);
     const { result } = renderHook(() => useInbox(client, { pollInterval: 0 }));
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
@@ -850,7 +891,10 @@ describe("useInbox", () => {
   // The count revalidation is fire-and-forget. A GET that never answers must not
   // hold the write's promise open, or callers that await markRead hang on it.
   it("settles markRead and markAllRead with the POST, not the count revalidation", async () => {
-    const client = makeMockClient([makeNotification("n1"), makeNotification("n2")]);
+    const client = makeMockClient([
+      makeNotification("n1"),
+      makeNotification("n2"),
+    ]);
     const { result } = renderHook(() => useInbox(client, { pollInterval: 0 }));
     await waitFor(() => expect(result.current.unreadCount).toBe(2));
 
@@ -888,7 +932,9 @@ describe("useInbox", () => {
     const { result } = renderHook(() => useInbox(client, { pollInterval: 0 }));
     await waitFor(() => expect(result.current.unreadCount).toBe(2));
 
-    client.inbox.markRead.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    client.inbox.markRead.mockRejectedValueOnce(
+      new TypeError("Failed to fetch"),
+    );
     // the server still has both unread
     client.inbox.unreadCount.mockResolvedValueOnce(count(2));
 
@@ -897,16 +943,19 @@ describe("useInbox", () => {
         "Failed to fetch",
       );
     });
-    expect(
-      result.current.notifications.find((n) => n.id === "n1")?.read,
-    ).toBe(false);
+    expect(result.current.notifications.find((n) => n.id === "n1")?.read).toBe(
+      false,
+    );
     await waitFor(() => expect(result.current.unreadCount).toBe(2));
   });
 
   // The list was computed before the write, so it still has n1 unread. Once the
   // write has failed, nothing should patch n1 read.
   it("does not patch a row read for a list that started before a failed markRead", async () => {
-    const client = makeMockClient([makeNotification("n1"), makeNotification("n2")]);
+    const client = makeMockClient([
+      makeNotification("n1"),
+      makeNotification("n2"),
+    ]);
     const { result } = renderHook(() => useInbox(client, { pollInterval: 0 }));
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
@@ -914,7 +963,9 @@ describe("useInbox", () => {
     client.inbox.list.mockImplementationOnce(() => staleList.promise);
     const refreshing = result.current.refresh();
 
-    client.inbox.markRead.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    client.inbox.markRead.mockRejectedValueOnce(
+      new TypeError("Failed to fetch"),
+    );
     await act(async () => {
       await expect(result.current.markRead("n1")).rejects.toThrow(
         "Failed to fetch",
@@ -941,7 +992,10 @@ describe("useInbox", () => {
   // An overlapping write that succeeded owns the row. Its read must survive an
   // earlier write on the same id failing after it.
   it("keeps a row read when an overlapping markRead on it succeeds after an earlier one fails", async () => {
-    const client = makeMockClient([makeNotification("n1"), makeNotification("n2")]);
+    const client = makeMockClient([
+      makeNotification("n1"),
+      makeNotification("n2"),
+    ]);
     const { result } = renderHook(() => useInbox(client, { pollInterval: 0 }));
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
@@ -973,9 +1027,9 @@ describe("useInbox", () => {
     await act(async () => post2.resolve({ data: {}, error: null }));
     await act(() => second);
 
-    expect(
-      result.current.notifications.find((n) => n.id === "n1")?.read,
-    ).toBe(true);
+    expect(result.current.notifications.find((n) => n.id === "n1")?.read).toBe(
+      true,
+    );
   });
 
   // A failed revalidation was never retried, so the badge kept the optimistic
@@ -984,7 +1038,9 @@ describe("useInbox", () => {
     vi.useFakeTimers();
     try {
       const client = makeMockClient();
-      const { result } = renderHook(() => useInbox(client, { pollInterval: 0 }));
+      const { result } = renderHook(() =>
+        useInbox(client, { pollInterval: 0 }),
+      );
       await advance(0);
       expect(result.current.unreadCount).toBe(2);
 
@@ -1011,7 +1067,9 @@ describe("useInbox", () => {
     vi.useFakeTimers();
     try {
       const client = makeMockClient();
-      const { result } = renderHook(() => useInbox(client, { pollInterval: 0 }));
+      const { result } = renderHook(() =>
+        useInbox(client, { pollInterval: 0 }),
+      );
       await advance(0);
 
       client.inbox.unreadCount.mockRejectedValueOnce(
@@ -1074,7 +1132,9 @@ describe("useInbox", () => {
         await advance(0);
 
         const failure =
-          kind === "transport" ? new TypeError("Failed to fetch") : { status: 500 };
+          kind === "transport"
+            ? new TypeError("Failed to fetch")
+            : { status: 500 };
         client.inbox.unreadCount.mockImplementation(() =>
           kind === "transport"
             ? Promise.reject(failure)
@@ -1165,7 +1225,10 @@ describe("useInbox", () => {
 
 type CountResponse = { data: { count: number }; error: null };
 type ListResponse = {
-  data: { notifications: ReturnType<typeof makeNotification>[]; hasMore: boolean };
+  data: {
+    notifications: ReturnType<typeof makeNotification>[];
+    hasMore: boolean;
+  };
   error: null;
 };
 

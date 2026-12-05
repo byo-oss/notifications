@@ -78,6 +78,7 @@ export function InboxButton({
     };
   }, [open]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: refresh only when the panel opens, not when inbox.refresh changes identity
   useEffect(() => {
     // always fetch: opening the bell is a deliberate look, so it must show what
     // arrived since mount. A refresh already in flight is shared, not doubled.
@@ -86,7 +87,10 @@ export function InboxButton({
   }, [open]);
 
   return (
-    <div ref={containerRef} className={`relative inline-block ${className ?? ""}`}>
+    <div
+      ref={containerRef}
+      className={`relative inline-block ${className ?? ""}`}
+    >
       <button
         type="button"
         ref={triggerRef}

@@ -114,7 +114,9 @@ export function testChannel(
       for (const href of ["/inbox", "inbox", "https://elsewhere.test/x"]) {
         for (const appUrl of ["https://app.acme.test", undefined]) {
           await expect(
-            channel.deliver(deliveryContext({ notification: { href }, appUrl })),
+            channel.deliver(
+              deliveryContext({ notification: { href }, appUrl }),
+            ),
           ).resolves.not.toThrow();
         }
       }
@@ -137,9 +139,9 @@ export function testChannel(
       "marks a send that can never succeed as permanent",
       async () => {
         const channel = await options.permanentlyFailing!();
-        await expect(channel.deliver(deliveryContext())).rejects.toMatchObject(
-          { permanent: true },
-        );
+        await expect(channel.deliver(deliveryContext())).rejects.toMatchObject({
+          permanent: true,
+        });
       },
     );
   });
@@ -203,7 +205,8 @@ export function fakePushTransport(
       authorization: request.headers.Authorization ?? "",
     });
     const respond = options.respond ?? 201;
-    const status = typeof respond === "number" ? respond : await respond(request);
+    const status =
+      typeof respond === "number" ? respond : await respond(request);
     return { status };
   };
   return Object.assign(transport, {
@@ -238,4 +241,52 @@ export async function fakePushSubscription(
       return JSON.parse(new TextDecoder().decode(plaintext)) as PushPayload;
     },
   };
+}
+
+/**
+ * Marks a user as away, as if they had closed the app.
+ *
+ * An `ifUnreadAfter` email waits while the user's inbox polled recently
+ * (`presenceWindow`), and your own UI polls it: a test that clicks through the
+ * app and then expects an email will find the user present, and the email
+ * won't go. Call this just before the action that notifies: any inbox poll
+ * after it, from a page that is still open, marks the user present again.
+ * Presence is read when a delivery is scheduled, so a delivery scheduled after
+ * this call is due at once (sent inside `notify` when better-auth has a
+ * background task handler, otherwise on the next sweep), and one already held
+ * back keeps waiting. A user with no presence row is already away, so it does
+ * nothing for them.
+ *
+ * `auth` is your better-auth instance. The row is deleted through its adapter,
+ * so renamed tables and every database adapter work. Like the rest of
+ * `./testing`, it needs vitest and `auth` in the test process; against a
+ * running server, use `presenceWindow` or your own database helper.
+ *
+ * ```ts
+ * await markAway(auth, user.id)
+ * await notify() // whatever sends the notification
+ * await auth.api.processDeliveries({}) // sends it now, unless notify already did
+ * ```
+ *
+ * To make nobody count as present in a test environment, set
+ * `presenceWindow: 0` instead.
+ */
+export async function markAway(
+  auth: {
+    $context: PromiseLike<{
+      adapter: {
+        deleteMany(data: {
+          model: string;
+          where: { field: string; value: string }[];
+        }): Promise<unknown>;
+      };
+    }>;
+  },
+  userId: string,
+): Promise<void> {
+  const { adapter } = await auth.$context;
+  await adapter.deleteMany({
+    model: "inboxPresence",
+    where: [{ field: "userId", value: userId }],
+  });
 }

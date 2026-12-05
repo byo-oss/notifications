@@ -8,11 +8,8 @@ import {
   validateVapid,
   vapidKeyId,
 } from "./crypto";
-import {
-  DEFAULT_PUSH_HOSTS,
-  validateAllowedHosts,
-} from "./hosts";
 import { fromBase64Url, toBase64Url } from "./encoding";
+import { DEFAULT_PUSH_HOSTS, validateAllowedHosts } from "./hosts";
 import { adapterStore } from "./store";
 import { fetchTransport, type PushTransport } from "./transport";
 
@@ -80,13 +77,20 @@ export function resolveWebPush(
   if (hostsError) fail(hostsError);
   const ttl = options.ttl ?? 86_400;
   if (!Number.isInteger(ttl) || ttl < 0 || ttl > 2 ** 31 - 1) {
-    fail(`webPush.ttl must be a whole number of seconds from 0 to ${2 ** 31 - 1}, got ${ttl}`);
+    fail(
+      `webPush.ttl must be a whole number of seconds from 0 to ${2 ** 31 - 1}, got ${ttl}`,
+    );
   }
   const urgency = options.urgency ?? "normal";
   if (!URGENCIES.includes(urgency)) {
-    fail(`webPush.urgency must be one of ${URGENCIES.join(", ")}, got ${String(urgency)}`);
+    fail(
+      `webPush.urgency must be one of ${URGENCIES.join(", ")}, got ${String(urgency)}`,
+    );
   }
-  if (options.transport !== undefined && typeof options.transport !== "function") {
+  if (
+    options.transport !== undefined &&
+    typeof options.transport !== "function"
+  ) {
     fail("webPush.transport must be a function");
   }
 

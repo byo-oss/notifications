@@ -1,10 +1,10 @@
-import { type Mailer, isPermanentMailError } from "@byo-oss/mailer";
+import { isPermanentMailError, type Mailer } from "@byo-oss/mailer";
 import type { DeliveryContext, InboxChannel } from "./delivery";
 import { type RenderedEmail, renderEmail } from "./email";
 import { isPermanent, PermanentDeliveryError } from "./permanent";
 
 export type { Mailer, MailMessage, MailResult } from "@byo-oss/mailer";
-export { notificationUrl, renderEmail, type RenderedEmail } from "./email";
+export { notificationUrl, type RenderedEmail, renderEmail } from "./email";
 
 export type MailerChannelOptions = {
   /**
@@ -40,7 +40,9 @@ export function mailerChannel(options: MailerChannelOptions): InboxChannel {
         // rejected message). Everything else rethrows and retries.
         if (isPermanentMailError(error)) {
           throw new PermanentDeliveryError(
-            error instanceof Error && error.message ? error.message : "Send rejected",
+            error instanceof Error && error.message
+              ? error.message
+              : "Send rejected",
             { cause: error },
           );
         }

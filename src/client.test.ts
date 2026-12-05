@@ -11,8 +11,7 @@ function createTestClient(
     baseURL: "http://localhost:3000",
     plugins: [inboxClient()],
     fetchOptions: {
-      customFetchImpl: (input, init) =>
-        auth.handler(new Request(input, init)),
+      customFetchImpl: (input, init) => auth.handler(new Request(input, init)),
       headers,
     },
   });

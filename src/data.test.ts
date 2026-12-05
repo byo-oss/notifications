@@ -3,7 +3,7 @@ import {
   runWithTransaction,
 } from "@better-auth/core/context";
 import { getAuthTables } from "@better-auth/core/db";
-import { memoryAdapter, type MemoryDB } from "@better-auth/memory-adapter";
+import { type MemoryDB, memoryAdapter } from "@better-auth/memory-adapter";
 import { betterAuth } from "better-auth";
 import { describe, expect, it } from "vitest";
 import {
@@ -44,7 +44,11 @@ async function setup() {
     if (!org) throw new Error("org creation failed");
     for (const member of [bob, carol]) {
       await auth.api.addMember({
-        body: { userId: member.user.id, organizationId: org.id, role: "member" },
+        body: {
+          userId: member.user.id,
+          organizationId: org.id,
+          role: "member",
+        },
       });
     }
     await auth.api.notify({
@@ -74,8 +78,7 @@ async function setup() {
       deliveries,
       of: (orgId: string, userId?: string) =>
         notifications.filter(
-          (n) =>
-            n.organizationId === orgId && (!userId || n.userId === userId),
+          (n) => n.organizationId === orgId && (!userId || n.userId === userId),
         ),
     };
   };
@@ -97,7 +100,9 @@ describe("organization cleanup", () => {
     const after = await rows();
     expect(after.of(acme.id)).toHaveLength(0);
     expect(after.of(globex.id)).toHaveLength(3);
-    expect(after.notifications.filter((n) => !n.organizationId)).toHaveLength(1);
+    expect(after.notifications.filter((n) => !n.organizationId)).toHaveLength(
+      1,
+    );
     expect(after.deliveries).toHaveLength(4);
     expect(after.orphans).toEqual([]);
   });
@@ -114,7 +119,9 @@ describe("organization cleanup", () => {
     expect(after.of(acme.id, bob.user.id)).toHaveLength(0);
     expect(after.of(acme.id)).toHaveLength(2);
     expect(after.of(globex.id, bob.user.id)).toHaveLength(1);
-    expect(after.notifications.filter((n) => !n.organizationId)).toHaveLength(1);
+    expect(after.notifications.filter((n) => !n.organizationId)).toHaveLength(
+      1,
+    );
     expect(after.orphans).toEqual([]);
   });
 
@@ -165,7 +172,9 @@ describe("deleteOrganizationData / deleteMemberData", () => {
     const after = await rows();
     expect(after.of(acme.id)).toHaveLength(0);
     expect(after.of(globex.id)).toHaveLength(2);
-    expect(after.notifications.filter((n) => !n.organizationId)).toHaveLength(1);
+    expect(after.notifications.filter((n) => !n.organizationId)).toHaveLength(
+      1,
+    );
     expect(after.orphans).toEqual([]);
   });
 
@@ -309,9 +318,9 @@ describe("exportNotificationsData", () => {
 
     expect(page.cursor).toBeNull();
     expect(page.notifications).toHaveLength(3);
-    expect(
-      page.notifications.every((n) => n.organizationId === acme.id),
-    ).toBe(true);
+    expect(page.notifications.every((n) => n.organizationId === acme.id)).toBe(
+      true,
+    );
     expect(page.notifications.map((n) => n.userEmail).sort()).toEqual([
       "alice@example.com",
       "bob@example.com",
@@ -324,7 +333,18 @@ describe("exportNotificationsData paging", () => {
   // localeCompare puts "a" before "B"; code-point order puts "B" first. The
   // cursor must not depend on which one the adapter uses.
   const ids = [
-    "b", "A", "a_1", "a-1", "Z", "a", "B2", "b10", "_x", "-y", "c", "C",
+    "b",
+    "A",
+    "a_1",
+    "a-1",
+    "Z",
+    "a",
+    "B2",
+    "b10",
+    "_x",
+    "-y",
+    "c",
+    "C",
   ];
   // four rows share each timestamp, so pages end inside a tie
   const at = (i: number) =>
@@ -491,7 +511,9 @@ describe("edges", () => {
     expect(after.notifications.filter((n) => n.userId === bob.user.id)).toEqual(
       [],
     );
-    expect(after.deliveries.filter((d) => d.userId === bob.user.id)).toEqual([]);
+    expect(after.deliveries.filter((d) => d.userId === bob.user.id)).toEqual(
+      [],
+    );
     expect(
       await context.adapter.findMany({
         model: "inboxPresence",

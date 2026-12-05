@@ -1,9 +1,9 @@
 import { getAuthTables } from "@better-auth/core/db";
 import type { MemoryDB } from "@better-auth/memory-adapter";
 import { memoryAdapter } from "@better-auth/memory-adapter";
-import { betterAuth, type BetterAuthOptions } from "better-auth";
+import { type BetterAuthOptions, betterAuth } from "better-auth";
 import { organization } from "better-auth/plugins";
-import { inbox, type InboxOptions } from "./index";
+import { type InboxOptions, inbox } from "./index";
 
 const baseOptions = {
   baseURL: "http://localhost:3000",

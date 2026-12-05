@@ -1,11 +1,12 @@
-import { APIError, createAuthEndpoint, sessionMiddleware } from "better-auth/api";
+import {
+  APIError,
+  createAuthEndpoint,
+  sessionMiddleware,
+} from "better-auth/api";
 import * as z from "zod";
 import { INBOX_ERROR_CODES } from "../error-codes";
 import type { PushSubscriptionRow } from "../schema";
-import {
-  AUTH_SECRET_LENGTH,
-  isValidP256Public,
-} from "./crypto";
+import { AUTH_SECRET_LENGTH, isValidP256Public } from "./crypto";
 import { fromBase64Url, toBase64Url } from "./encoding";
 import { checkEndpoint, MAX_ENDPOINT_LENGTH } from "./hosts";
 import type { ResolvedWebPush } from "./options";
@@ -40,7 +41,10 @@ export const subscribeWebPush = (push: ResolvedWebPush) =>
     async (ctx) => {
       const { endpoint, keys } = ctx.body;
       if (!checkEndpoint(endpoint, push.allowedHosts)) {
-        throw APIError.from("BAD_REQUEST", INBOX_ERROR_CODES.PUSH_ENDPOINT_NOT_ALLOWED);
+        throw APIError.from(
+          "BAD_REQUEST",
+          INBOX_ERROR_CODES.PUSH_ENDPOINT_NOT_ALLOWED,
+        );
       }
       const p256dh = fromBase64Url(keys.p256dh);
       const auth = fromBase64Url(keys.auth);
@@ -90,11 +94,20 @@ export const subscribeWebPush = (push: ResolvedWebPush) =>
             sortBy: { field: "lastUsedAt", direction: "asc" },
             limit: 100,
           });
-          const drop = mine.slice(0, Math.max(0, mine.length - (MAX_SUBSCRIPTIONS_PER_USER - 1)));
+          const drop = mine.slice(
+            0,
+            Math.max(0, mine.length - (MAX_SUBSCRIPTIONS_PER_USER - 1)),
+          );
           if (drop.length > 0) {
             await adapter.deleteMany({
               model: MODEL,
-              where: [{ field: "id", operator: "in", value: drop.map((row) => row.id) }],
+              where: [
+                {
+                  field: "id",
+                  operator: "in",
+                  value: drop.map((row) => row.id),
+                },
+              ],
             });
           }
           try {
@@ -174,7 +187,9 @@ export const webPushStatus = (push: ResolvedWebPush) =>
         vapidPublicKey: push.vapidPublicKey,
         subscribed: rows.length > 0,
         endpointRegistered:
-          endpoint === undefined ? null : rows.some((row) => row.endpoint === endpoint),
+          endpoint === undefined
+            ? null
+            : rows.some((row) => row.endpoint === endpoint),
       };
     },
   );

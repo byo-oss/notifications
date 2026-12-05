@@ -65,24 +65,28 @@ export const authClient = createAuthClient({
 **4. Drop in the component** (any client component, e.g. your navbar):
 
 ```tsx
+// components/navbar.tsx
 "use client";
 import { InboxButton } from "@byo-oss/notifications/react";
-import { useRouter } from "next/navigation";
-import { authClient } from "@/lib/auth-client";
+import { authClient } from "../lib/auth-client";
 
-export function Navbar() {
-  const router = useRouter();
-  return <InboxButton client={authClient} onNavigate={(href) => router.push(href)} />;
+// `navigate` is your router's push, such as `router.push` from `next/navigation`
+export function Navbar({ navigate }: { navigate: (href: string) => void }) {
+  return <InboxButton client={authClient} onNavigate={navigate} />;
 }
 ```
 
 TanStack Start / Router: pass the whole href to `router.navigate({ href })`, and mount the button in the root layout so navigations don't remount it. A working app with an end-to-end suite is in [`examples/tanstack-start`](examples/tanstack-start).
 
 ```tsx
-import { useRouter } from "@tanstack/react-router";
+// components/root-bell.tsx
+import { InboxButton } from "@byo-oss/notifications/react";
+import { authClient } from "../lib/auth-client";
 
-const router = useRouter();
-<InboxButton client={authClient} onNavigate={(href) => router.navigate({ href })} />
+// `router` is what `useRouter()` returns in `@tanstack/react-router`
+export function RootBell({ router }: { router: { navigate(options: { href: string }): unknown } }) {
+  return <InboxButton client={authClient} onNavigate={(href) => router.navigate({ href })} />;
+}
 ```
 
 Tailwind v4 skips `node_modules` when it scans for classes, so point it at the package from your CSS or some of the button's and panel's classes won't be generated:
@@ -95,14 +99,28 @@ Tailwind v4 skips `node_modules` when it scans for classes, so point it at the p
 `InboxButton` renders its own `<button>`, so don't wrap it in another one. To match your design system's trigger, pass `buttonClassName`; it replaces the default look. With shadcn:
 
 ```tsx
-import { buttonVariants } from "@/components/ui/button";
+// components/themed-bell.tsx
+import { InboxButton } from "@byo-oss/notifications/react";
+import { authClient } from "../lib/auth-client";
 
-<InboxButton client={authClient} buttonClassName={buttonVariants({ variant: "ghost", size: "icon" })} />
+// `buttonVariants` is shadcn's helper from `components/ui/button`
+declare function buttonVariants(options: { variant: "ghost"; size: "icon" }): string;
+
+export const ThemedBell = () => (
+  <InboxButton client={authClient} buttonClassName={buttonVariants({ variant: "ghost", size: "icon" })} />
+);
 ```
 
 **5. Send notifications** from any server code — a server action, a webhook handler, a cron job:
 
 ```ts
+// app/actions.ts
+import { auth } from "../lib/auth";
+
+declare const user: { name: string };
+declare const post: { id: string };
+declare const comment: { id: string; authorId: string };
+
 await auth.api.notify({
   body: {
     userId: comment.authorId,
@@ -122,6 +140,11 @@ Inside a better-auth transaction (`runWithTransaction`, as in a `@better-auth/sc
 With the better-auth [organization plugin](https://better-auth.com/docs/plugins/organization) enabled, address an org instead of a user. One notification is created per member (fan-out on write), each stamped with `organizationId`:
 
 ```ts
+// app/stripe-webhook.ts
+import { auth } from "../lib/auth";
+
+declare const subscription: { metadata: { orgId: string } };
+
 // Stripe webhook: payment failed → tell the org's admins
 await auth.api.notify({
   body: {
@@ -137,6 +160,12 @@ await auth.api.notify({
 To leave out the member who caused the event, pass `excludeUserIds`. If `roles` and `excludeUserIds` leave nobody, `notify` returns `{ count: 0, notifications: [] }`; an organization with no members at all still throws.
 
 ```ts
+// app/comments.ts
+import { auth } from "../lib/auth";
+
+declare const post: { id: string; orgId: string };
+declare const session: { user: { id: string; name: string } };
+
 // A comment in an org: tell every member except the author
 await auth.api.notify({
   body: {
@@ -152,6 +181,11 @@ await auth.api.notify({
 Pass `userId` together with `organizationId` to notify one member in the org's context. It writes a single row stamped with `organizationId`, so it shows up under that org's `organizationId` filter. `notify` throws if the user is not a member.
 
 ```ts
+// app/tasks.ts
+import { auth } from "../lib/auth";
+
+declare const task: { id: string; assigneeId: string; orgId: string };
+
 await auth.api.notify({
   body: {
     userId: task.assigneeId,
@@ -178,7 +212,12 @@ Deleting a user removes all of their rows: through foreign keys on SQL databases
 If you delete organizations or members some other way (a script, an admin tool, a direct database write), call the cleanup yourself:
 
 ```ts
+// scripts/cleanup.ts
 import { deleteMemberData, deleteOrganizationData } from "@byo-oss/notifications";
+import { auth } from "../lib/auth";
+
+declare const userId: string;
+declare const organizationId: string;
 
 await deleteOrganizationData(auth, organizationId);
 await deleteMemberData(auth, { userId, organizationId });
@@ -201,7 +240,7 @@ import { inbox } from "@byo-oss/notifications";
 import { mailerChannel } from "@byo-oss/notifications/mailer";
 import { wrapsMailer } from "@byo-oss/mailer/wraps";
 
-inbox({
+export const plugin = inbox({
   appUrl: "https://app.acme.com", // turns href "/settings/billing" into a link
   channels: {
     // the mailer owns the sender address, so the channel takes no `from`
@@ -233,6 +272,8 @@ inbox({
 
 ```ts
 // app/api/cron/inbox/route.ts (Vercel Cron, a worker, a queue: anything that calls this)
+import { auth } from "../../../../lib/auth";
+
 export async function GET() {
   const result = await auth.api.processDeliveries({});
   return Response.json(result); // { sent, skipped, retrying, failed, hasMore }
@@ -243,9 +284,92 @@ Emails that are due right away (an away user, a rule with no delay) are sent ins
 
 **Delivery is at-least-once.** Each delivery is claimed atomically before it's sent, so overlapping sweeps don't double-send. A failed send retries with backoff (1 minute, doubling, up to an hour) and is marked `failed` after `maxAttempts` (5). A worker that dies mid-send has its delivery retried five minutes later, so a crash after SES accepted the email can send it twice.
 
-**Opting out.** There are no built-in preferences yet. `shouldDeliver: ({ notification, user, channel }) => boolean | Promise<boolean>` lets you check your own before each send.
+**Opting out.** Pass `types` for built-in per-user preferences: see [Notification preferences](#notification-preferences). For your own check, `shouldDeliver: ({ notification, user, channel }) => boolean | Promise<boolean>` runs before each send, after the preference check has passed.
 
 Every delivery is a row in `notificationDelivery` (see [Schema](#schema)), with its status and the reason it was skipped or the last error.
+
+## Notification preferences
+
+Pass `types` and each user can turn a notification type off per channel. Without `types` there is no table and nothing changes.
+
+```ts
+import { betterAuth } from "better-auth";
+import { inbox } from "@byo-oss/notifications";
+import { mailerChannel } from "@byo-oss/notifications/mailer";
+import { wrapsMailer } from "@byo-oss/mailer/wraps";
+
+export const auth = betterAuth({
+  plugins: [
+    inbox({
+      channels: {
+        email: mailerChannel({ mailer: wrapsMailer({ from: "Acme <notify@acme.com>" }) }),
+      },
+      types: [
+        {
+          type: "comment.reply",
+          label: "Replies to your comments",
+          category: "Activity",
+          rules: [{ channel: "email", ifUnreadAfter: { minutes: 15 } }],
+        },
+        {
+          type: "security.new_login",
+          label: "New sign-in",
+          category: "Security",
+          required: true,
+          requiredReason: "We always tell you about a sign-in you didn't make.",
+          rules: [{ channel: "email", cancelIfRead: false }],
+        },
+      ],
+    }),
+  ],
+});
+```
+
+**Keep the catalog in its own module.** Type it `NotificationTypeEntry<"email">[]`, a type import from the root. The generic is the union of your channel names, and it checks that each entry's `rules` only name channels you configured (the type always accepts `"push"`; the channel itself needs `webPush` at startup). Without it the entries are checked against any string.
+
+```ts
+// notification-types.ts
+import type { NotificationTypeEntry } from "@byo-oss/notifications";
+
+export const notificationTypes: NotificationTypeEntry<"email">[] = [
+  {
+    type: "comment.reply",
+    label: "Replies to your comments",
+    rules: [{ channel: "email", ifUnreadAfter: { minutes: 15 } }],
+  },
+];
+```
+
+Then pass it as `inbox({ channels: { email }, types: notificationTypes })`.
+
+An entry is `{ type, label, description?, category?, required?, requiredReason?, rules? }`. `rules` are the type's default delivery rules, as in `routes`. `routes[type]` overrides them. An entry with no `rules`, or `rules: []`, is in-app only, even if `routes["*"]` is set: `routes["*"]` covers only types that have no entry. `inbox()` throws at startup for a type listed twice, a type of `"*"` or starting with `notifications.`, a rule naming a channel that isn't configured, a channel listed twice in one type, and a type or channel name over 191 characters. `inApp` is a reserved channel name. `notify` with an uncatalogued type works as before, and users can't opt out of it.
+
+**What a preference does.** Only opt-outs are stored, one row per user, type and channel. Turning a channel back on deletes the row.
+
+- A non-in-app channel the user opted out of is skipped at send time, with the detail `"preference"`. That includes an email scheduled before the opt-out.
+- In-app off means off everywhere: `notify` creates nothing for that user, so no delivery follows. If every recipient opted out, it returns `{ count: 0, notifications: [] }`.
+- A `required` type ignores preferences.
+- `shouldDeliver` still runs, after the preference check.
+
+**Endpoints.** `GET /inbox/preferences` (`auth.api.getNotificationPreferences`) returns `{ channels, types }`, each type with `channels: { [channel]: { enabled, effective } }`. `POST /inbox/preferences/set` (`auth.api.setNotificationPreference`, body `{ type, channel, enabled }`) returns `{ type, channel, enabled }`. Both need a session and touch only the caller's rows. They are always registered, and answer `PREFERENCES_DISABLED` without `types`. The other errors are `UNKNOWN_NOTIFICATION_TYPE`, `UNKNOWN_CHANNEL` and `REQUIRED_NOTIFICATION_TYPE`, all HTTP 400. The client has `authClient.getNotificationPreferences()` and `authClient.setNotificationPreference(input)`.
+
+**UI.** `<NotificationPreferences client={authClient} />` from `/react` is a settings table grouped by category. It takes `labels`, `renderRow`, `classNames` and `className`, applies a change at once, and if the server refuses, puts the box back to the last value the server confirmed and shows the error. A `resetLabel` override must keep the visible button text in its accessible name (WCAG 2.5.3). For your own page, `const { data, isLoading, error, errorKind, set } = useNotificationPreferences(authClient, { refreshOnFocus })`. `refreshOnFocus` defaults to `true` and refetches when the tab becomes visible; `errorKind` is `"load"`, `"save"` or `null`.
+
+```tsx
+// components/notification-settings.tsx
+import { NotificationPreferences } from "@byo-oss/notifications/react";
+import { authClient } from "../lib/auth-client";
+
+export const NotificationSettings = () => <NotificationPreferences client={authClient} />;
+```
+
+**Types that left the catalog.** Stored opt-outs are enforced whether or not the type is still in `types`. The list endpoint returns them with `retired: true`, and a user can turn them back on. Once you stop sending the type, `deleteNotificationPreferences(auth, { type })` clears it for everyone and returns `{ deleted }`. It throws for a catalogued type, and without `types`.
+
+**Export.** `exportNotificationPreferencesData(auth, { cursor?, limit? })` returns `{ preferences, cursor }`, each row `{ userId, userEmail, type, channel, createdAt }`. Pages are an offset over `id`. It isn't available per organization, because preferences belong to users. It throws without `types`.
+
+**Cost.** With `types`, each `notify` runs one extra read for in-app opt-outs, in chunks of 90, and each delivery batch reads its preference rows once. Nothing changes without `types`.
+
+The `@byo-oss/support/notifications` and `@byo-oss/entitlements/notifications` bridges supply catalogs and event handlers for these types. See [the docs page](https://byo.dev/docs/notifications/preferences).
 
 ## Web push
 
@@ -276,11 +400,16 @@ The `pushSubscription` table exists only with `webPush`, so the auth config your
 From the browser, your app gets a subscription from `navigator` and hands it to the client; the server package never touches `navigator`. Call `Notification.requestPermission()` from the tap handler (iOS requires it), and on iPhone the app must be on the Home Screen.
 
 ```ts
-const { data } = await authClient.webPushStatus();            // { vapidPublicKey, subscribed, endpointRegistered }
-const registration = await navigator.serviceWorker.register("/sw.js");
-const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: data!.vapidPublicKey });
-await authClient.subscribeWebPush(subscription);              // or subscription.toJSON()
-await authClient.unsubscribeWebPush(subscription);            // on opt-out and on sign-out of a shared device
+// lib/enable-push.ts
+import { authClient } from "./auth-client";
+
+export async function enablePush() {
+  const { data } = await authClient.webPushStatus();            // { vapidPublicKey, subscribed, endpointRegistered }
+  const registration = await navigator.serviceWorker.register("/sw.js");
+  const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: data!.vapidPublicKey });
+  await authClient.subscribeWebPush(subscription);              // or subscription.toJSON()
+  await authClient.unsubscribeWebPush(subscription);            // on opt-out and on sign-out of a shared device
+}
 ```
 
 Your service worker shows the push (browsers require a visible notification for every push). Its message is `{ title, body?, href?, id }`: `title` and `body` from the notification, `href` reduced to an in-app path (an absolute link to another site is dropped), and the notification's `id`. Nothing else leaves the server: no `type`, `data` or `organizationId`. Plaintext is capped at 3993 bytes. Send generic titles and leave out `body` for anything private, since the push service and the lock screen can see them.
@@ -312,7 +441,9 @@ Pass `onEvent` and the plugin reports what happened as [`ByoEvent`](https://gith
 import { createEventBus } from "@byo-oss/core";
 import { inbox } from "@byo-oss/notifications";
 
-inbox({
+declare const metrics: { increment(name: string, tags: Record<string, string>): void };
+
+export const plugin = inbox({
   onEvent: createEventBus([
     (event) => {
       if (event.type === "notifications.delivery.failed") {
@@ -340,6 +471,12 @@ inbox({
 **Tip.** In your own `runWithTransaction`, pass `{ onAfterCommitHookError }`. Without it, an earlier after-commit hook that throws (a better-auth `databaseHooks` `after` hook, say) makes `runWithTransaction` throw and skip the hooks queued after it, including these events:
 
 ```ts
+import { runWithTransaction } from "@better-auth/core/context";
+import type { DBAdapter } from "@better-auth/core/db/adapter";
+
+declare const adapter: DBAdapter;
+declare const work: () => Promise<void>;
+
 await runWithTransaction(adapter, work, {
   onAfterCommitHookError: (error) => console.error(error),
 });
@@ -354,7 +491,8 @@ await runWithTransaction(adapter, work, {
 | `appUrl` | string | | Your app's origin. Channels join a relative `href` onto it |
 | `channels` | `Record<string, InboxChannel>` | `{}` | Delivery channels beyond the in-app inbox, by name |
 | `routes` | `Record<type, DeliveryRule[]>` | `{}` | Which channels each `type` goes to. `"*"` is the fallback; a type with no rule stays in-app |
-| `shouldDeliver` | `({ notification, user, channel }) => boolean \| Promise<boolean>` | | Return `false` to skip a delivery, e.g. from your own preferences |
+| `shouldDeliver` | `({ notification, user, channel }) => boolean \| Promise<boolean>` | | Return `false` to skip a delivery. With `types`, it runs after the preference check |
+| `types` | `NotificationTypeEntry[]` (type import from `@byo-oss/notifications`) | `[]` | The type catalog. Turns on [preferences](#notification-preferences), the `notificationPreference` table and two endpoints. `rules` are a type's default routes; `routes[type]` overrides them |
 | `presenceWindow` | number (ms) | `120000` | How recently a user must have polled to count as in the app |
 | `maxAttempts` | number | `5` | Sends tried before a delivery is marked `failed` |
 | `batchSize` | number | `100` | Deliveries per `processDeliveries` call, an integer from 1 to 1000 |
@@ -392,6 +530,8 @@ A `DeliveryRule`:
 
 With `webPush`, three more own-row endpoints exist: `auth.api.subscribeWebPush` (`body: { endpoint, keys: { p256dh, auth } }` → `{ subscribed: true }`; errors `PUSH_ENDPOINT_NOT_ALLOWED`, `PUSH_KEYS_INVALID`), `auth.api.unsubscribeWebPush` (`body: { endpoint }` → `{ removed }`) and `auth.api.webPushStatus` (`body: { endpoint? }` → `{ vapidPublicKey, subscribed, endpointRegistered }`). The client plugin wraps them as `authClient.subscribeWebPush(subscription)`, `unsubscribeWebPush(subscription)` and `webPushStatus(subscription?)`. Root exports: `generateVapidKeys`, `DEFAULT_PUSH_HOSTS` and the types `WebPushOptions`, `PushTransport`, `PushRequest`, `PushResponse`, `PushPayload`, `PushUrgency`, `PushSubscriptionRow`.
 
+With `types`, two more own-row endpoints exist (always registered; without `types` they answer `PREFERENCES_DISABLED`): `auth.api.getNotificationPreferences` and `auth.api.setNotificationPreference`. See [Notification preferences](#notification-preferences). The React entry also exports `NotificationPreferences`, `useNotificationPreferences`, `defaultNotificationPreferencesLabels` and their types.
+
 Server-only functions (not endpoints), for your own scripts and hooks:
 
 | Function | Description |
@@ -399,6 +539,8 @@ Server-only functions (not endpoints), for your own scripts and hooks:
 | `deleteOrganizationData(auth, organizationId)` | Deletes an org's notifications and their deliveries → `{ notifications }` (the count) |
 | `deleteMemberData(auth, { userId, organizationId })` | Deletes one member's notifications in one org → `{ notifications }` |
 | `exportNotificationsData(auth, { organizationId?, cursor?, limit? })` | One page (500 by default) of notifications, each with its `deliveries` and the user's `userEmail`, as plain JSON with ISO dates → `{ notifications, cursor }`. Pass `cursor` back until it's `null`. Pages follow `createdAt`, so a row deleted mid-export (a member leaving, say) doesn't make the next page skip one. An offset cursor from an earlier release throws; start over with no cursor |
+| `exportNotificationPreferencesData(auth, { cursor?, limit? })` | One page (500 by default) of stored opt-outs, each `{ userId, userEmail, type, channel, createdAt }` → `{ preferences, cursor }`. Pass `cursor` back until it's `null`. Needs `types`; not available per organization |
+| `deleteNotificationPreferences(auth, { type })` | Deletes every user's preference rows for a type that left the catalog → `{ deleted }`. Throws for a catalogued type, and without `types` |
 
 The plugin also declares `byo` hooks, so [`@byo-oss/core`](https://github.com/byo-oss/core) reaches it: `sweepAll(auth)` runs the same sweep as `processDeliveries` (one cron route for every BYO plugin can replace the `processDeliveries` call), and core's `deleteOrganizationData` and `deleteMemberData` call the functions above. With `organizationCleanup: false` only the sweep is declared.
 
@@ -411,7 +553,13 @@ The plugin also declares `byo` hooks, so [`@byo-oss/core`](https://github.com/by
 - `labels` on `InboxButton` and `InboxPanel` replaces any of the English strings: `notifications` (the bell's accessible name), `unread`, `all`, `markAllRead`, `empty`, `loadMore`, `unreadCount(count)` (announced to screen readers when the count changes) and `relativeTime(date)`. Keys you leave out keep `defaultInboxLabels`.
 
   ```tsx
-  <InboxButton client={authClient} labels={{ unread: "Ungelesen", all: "Alle", markAllRead: "Alle gelesen" }} />
+  // components/german-bell.tsx
+  import { InboxButton } from "@byo-oss/notifications/react";
+  import { authClient } from "../lib/auth-client";
+
+  export const GermanBell = () => (
+    <InboxButton client={authClient} labels={{ unread: "Ungelesen", all: "Alle", markAllRead: "Alle gelesen" }} />
+  );
   ```
 
 ### Testing (`@byo-oss/notifications/testing`)
@@ -419,7 +567,13 @@ The plugin also declares `byo` hooks, so [`@byo-oss/core`](https://github.com/by
 Writing your own channel (push, SMS, Slack)? Run the `InboxChannel` contract against it with vitest (ESM only, since vitest can't be `require()`d):
 
 ```ts
+import type { InboxChannel } from "@byo-oss/notifications";
 import { testChannel } from "@byo-oss/notifications/testing";
+
+// your own channel and two fake transports
+declare function slackChannel(options: { fetch: typeof fetch }): InboxChannel;
+declare const fakeFetch: typeof fetch;
+declare const failingFetch: typeof fetch;
 
 testChannel(() => slackChannel({ fetch: fakeFetch }), {
   failing: () => slackChannel({ fetch: failingFetch }), // checks that a failed send throws
@@ -427,6 +581,26 @@ testChannel(() => slackChannel({ fetch: fakeFetch }), {
 ```
 
 It checks that `deliver` resolves for full and minimal notifications and for relative and absolute links, doesn't change its input, and throws when the send fails, which is what makes a delivery retry. If your channel reports sends that can never succeed, pass `permanentlyFailing` too, and it checks that those throw a `PermanentDeliveryError`. `deliveryContext(overrides)` builds a sample context for your own tests. The built-in Wraps and push channels run the same suite. For web push, `fakePushTransport({ respond? })` records sends (`transport.sent`) and answers with a status, or a function of the request that returns one or throws; `fakePushSubscription()` is a browser's side: pass `device.toJSON()` to `subscribeWebPush` and `await device.decrypt(sent)` to read what arrived.
+
+**Away users.** An `ifUnreadAfter` email waits while the user's inbox polled in the last `presenceWindow`, and your own UI polls it (the bell does every 30 seconds while the tab is visible). A test that clicks through the app and then expects an email will find the user present. `markAway(auth, userId)` deletes that user's presence row, so a delivery scheduled after it is due at once, as if they had closed the app. It is sent inside `notify` when better-auth has a background task handler (see the sweep rules above), otherwise on the next sweep. Call it just before the action that notifies: any inbox poll after it, from a page that is still open, marks the user present again, and presence is read when the delivery is scheduled, so one already held back keeps waiting. It does nothing for a user with no row. Like the rest of `./testing`, it needs vitest and your `auth` instance in the test process. Against a running server, use `presenceWindow` or your own database helper.
+
+```ts
+import { markAway } from "@byo-oss/notifications/testing";
+
+// your better-auth instance, a signed-up user and whatever triggers the email
+declare const auth: Parameters<typeof markAway>[0] & {
+  api: { processDeliveries(input: object): Promise<unknown> };
+};
+declare const user: { id: string };
+declare function notify(): Promise<void>;
+
+// ...the test clicks through the app, then
+await markAway(auth, user.id);
+await notify();
+await auth.api.processDeliveries({}); // sends it now, unless notify already did
+```
+
+To make nobody count as present in a whole test environment, set `presenceWindow: 0`.
 
 ## Schema
 
@@ -486,17 +660,31 @@ These tables are a public contract: a change that breaks reading existing rows i
 | `createdAt` | date | When it was first saved |
 | `lastUsedAt` | date | When it was saved or last accepted by the push service |
 
+**`notificationPreference`**: only with `types`. One row per opt-out: no `enabled` column. A user with no row gets everything, and turning a channel back on deletes the row.
+
+| Field | Type | Meaning |
+|-------|------|---------|
+| `id` | string | Primary key |
+| `userId` | string → `user.id`, cascade | Whose preference it is |
+| `type` | string | A catalog type, or one that left the catalog |
+| `channel` | string | `inApp`, `push` or a name from `channels` |
+| `createdAt` | date | When the user opted out |
+
+A unique index covers `(userId, type, channel)`. The table needs `types` in the auth config your migration CLI reads, or the generated migration leaves it out. The public type of `plugin.schema` is the base tables plus optional `pushSubscription?` and `notificationPreference?`.
+
 ## Performance note
 
-Add an index for the list query once you have real traffic — plugin schemas can't declare indexes, so it's one manual line, e.g. drizzle:
+Add an index for the list query once you have real traffic. Apart from unique columns, the plugin declares one index of its own, the unique one on `notificationPreference`, so each of these is a line you add yourself, e.g. drizzle:
 
-```ts
+```ts nocheck
+// nocheck: drizzle-orm is not a dependency of this package
 index("notification_user_created_idx").on(table.userId, table.createdAt)
 ```
 
 With email routes, the sweep queries `notificationDelivery` by status and due time:
 
-```ts
+```ts nocheck
+// nocheck: drizzle-orm is not a dependency of this package
 index("notification_delivery_due_idx").on(table.status, table.scheduledFor)
 // only if you use throttle:
 index("notification_delivery_throttle_idx").on(table.userId, table.type, table.channel, table.sentAt)
@@ -504,12 +692,24 @@ index("notification_delivery_throttle_idx").on(table.userId, table.type, table.c
 
 Organization cleanup looks notifications up by org, and export pages through an org's notifications by time. Both look deliveries up by notification. Postgres doesn't index foreign keys on its own:
 
-```ts
+```ts nocheck
+// nocheck: drizzle-orm is not a dependency of this package
 index("notification_org_created_idx").on(table.organizationId, table.createdAt)
 index("notification_delivery_notification_idx").on(table.notificationId)
 // only if you export without an organizationId:
 index("notification_created_idx").on(table.createdAt)
 ```
+
+## Upgrading to 0.15
+
+Nothing to change for an app that doesn't pass `types`, unless it allowlists or classifies plugin routes (below), though the `plugin.schema` type changes and two endpoints are always registered. With `types`, two behaviours change:
+
+- **One routing config (D-2).** A catalog entry's `rules` are its default delivery rules, and `routes[type]` overrides them. An entry with no `rules`, or `rules: []`, is in-app only, and that now beats `routes["*"]`, which covers only types without an entry. If you added a type to the catalog and relied on `routes["*"]` for it, copy the rules into the entry or `routes[type]`. Startup also rejects duplicates, unknown or repeated channels and names over 191 characters, and reserves the channel name `inApp`.
+- **In-app off means off everywhere (D-4).** If a user turns in-app off for a type that isn't required, `notify` creates nothing for them, so no delivery goes out on any channel. When everyone opted out it returns `{ count: 0, notifications: [] }`.
+
+**Allowlists and route classifiers.** The two preference endpoints are registered even without `types`. If your app allowlists, classifies or rate-limits plugin routes (for example, to decide what an impersonated session may call), add `GET /inbox/preferences` and `POST /inbox/preferences/set`. A test that checks every plugin route is classified fails on upgrade until you do.
+
+Also new: `markAway(auth, userId)` in `@byo-oss/notifications/testing`, the `notificationPreference` table (re-run `migrate` with `types` set), the two preference endpoints (registered even without `types`, answering `PREFERENCES_DISABLED`), four error codes, `NotificationPreferences` and `useNotificationPreferences`, `exportNotificationPreferencesData` and `deleteNotificationPreferences`. The public type of `plugin.schema` is now the base tables plus optional `pushSubscription?` and `notificationPreference?` (it was a full-or-base union). The schema merge no longer mutates the plugin's shared schema when you rename tables.
 
 ## Upgrading to 0.14
 
@@ -542,11 +742,25 @@ No schema change and no new `inbox()` options.
 - **`wrapsEmail` is deprecated.** It still works and is unchanged, but it will be removed in a later breaking release. Move to `mailerChannel` with `wrapsMailer`:
 
 ```ts
-// before
-channels: { email: wrapsEmail({ from: "Acme <notify@acme.com>", client: new WrapsEmail({ region }), render }) },
+import { WrapsEmail } from "@wraps.dev/email";
+import { mailerChannel } from "@byo-oss/notifications/mailer";
+import { wrapsMailer } from "@byo-oss/mailer/wraps";
+import { renderEmail as render } from "@byo-oss/notifications/mailer";
+
+declare const region: string;
+
+// before: channels: { email: wrapsEmail({ from, client, render }) }
 
 // after
-channels: { email: mailerChannel({ mailer: wrapsMailer({ from: "Acme <notify@acme.com>", client: new WrapsEmail({ region }) }), render }) },
+export const channels = {
+  email: mailerChannel({
+    mailer: wrapsMailer({
+      from: "Acme <notify@acme.com>",
+      client: new WrapsEmail({ region }),
+    }),
+    render,
+  }),
+};
 ```
 
 - **Check the differences.** `wrapsMailer` differs from `wrapsEmail` in four ways. It fails permanently on every `@wraps.dev/email` `ValidationError` (a malformed `from`, `replyTo` or recipient, or an empty subject) and on SES `MessageRejected` and `InvalidParameterValue`, where `wrapsEmail` fails only a bad recipient at once and retries the rest, so fixing the config no longer rescues deliveries already queued. It throws a `TypeError` when it is created if `from` is empty, where `wrapsEmail` failed at the first send. Its `client` must resolve `{ messageId }`, so a fake or wrapper that returns anything else, such as a `WrapsEmailSender`, needs changing. And it sends a non-ASCII display name in `from` RFC 2047 encoded, which needs `@byo-oss/mailer` 0.1.1 or later (0.1.0 sends it as given).
@@ -584,7 +798,7 @@ If you hand `useInbox` your own client object rather than `authClient`, add `mar
 
 ## What this is not (yet)
 
-In-app first: email follows a notification that went unread, and it uses the inbox's own read state to decide. Web push is an opt-in channel ([Web push](#web-push)). Notification preferences, SMS, digests and realtime websockets aren't here yet. Polling + refetch on tab visibility covers the badge honestly. If you need full multi-channel delivery pipelines today, look at [Novu](https://novu.co) or [betternotify](https://github.com/better-notify/better-notify).
+In-app first: email follows a notification that went unread, and it uses the inbox's own read state to decide. Web push is an opt-in channel ([Web push](#web-push)). SMS, digests and realtime websockets aren't here yet. Per-user preferences are here, when you pass `types`. Polling + refetch on tab visibility covers the badge honestly. If you need full multi-channel delivery pipelines today, look at [Novu](https://novu.co) or [betternotify](https://github.com/better-notify/better-notify).
 
 ## Outgrowing this
 
@@ -602,6 +816,17 @@ Neither Knock nor Novu documents a way to import past notifications: their messa
 | `createdAt` | not settable | not settable |
 | `notificationDelivery`, `inboxPresence` | no equivalent; stays here | no equivalent; stays here |
 
+With `types`, the catalog and preferences map too:
+
+| Here | Knock | Novu |
+|------|-------|------|
+| `types[].type` | workflow key | `workflowId` |
+| `types[].category` | the PreferenceSet's `categories` | no direct equivalent |
+| `notificationPreference` rows (`exportNotificationPreferencesData`) | a user's [PreferenceSet](https://docs.knock.app/preferences/overview): `workflows[type].channel_types[channel] = false` for a type-and-channel row; `workflows[type] = false` for an `inApp` row (Knock's in-app key is `in_app_feed`) | subscriber preferences for the workflow, channel off |
+| `required: true` | no flag; the nearest is the workflow's "Override recipient preferences" | a `critical` workflow |
+
+Only opt-outs are stored, and both tools treat an unset preference as on, so you export the rows and write them as `false`.
+
 1. **Run both.** Keep calling `auth.api.notify`, and also trigger the new tool's workflow for one `type`, behind a flag.
 2. **Backfill people.** Bulk-import users from better-auth's `user` table, and organizations as tenants from `organization`.
 3. **Cut over one `type` at a time.** Check it in the tool's activity log, then stop calling `notify` for that type and point the bell at the tool's feed component.
@@ -616,7 +841,7 @@ Knock is the more direct fit: its tenants take `organizationId` as-is, and it do
 2. Remove the Tailwind `@source` line and the cron that calls `processDeliveries`.
 3. Drop the tables, the one with foreign keys to `notification` first: `notificationDelivery`, then `inboxPresence` and `notification`. Use the names your adapter or the `schema` option gave them.
 
-If you used `webPush`, drop `pushSubscription` too and remove your service worker's `push` listener.
+If you used `webPush`, drop `pushSubscription` too and remove your service worker's `push` listener. If you used `types`, drop `notificationPreference` too and remove `NotificationPreferences` from your UI.
 
 The plugin adds no columns to better-auth's own tables (`user`, `organization`, `member`), so there's nothing else to clean up.
 

@@ -14,7 +14,7 @@ Pass these to `inbox(options)` in your better-auth config. Every option is optio
 | `appUrl` | string | | Your app's origin. Channels join a relative `href` onto it |
 | `channels` | `Record<string, InboxChannel>` | `{}` | Delivery channels beyond the in-app inbox, by name |
 | `routes` | `Record<type, DeliveryRule[]>` | `{}` | Which channels each `type` goes to. `"*"` is the fallback; a type with no rule stays in-app |
-| `shouldDeliver` | `({ notification, user, channel }) => boolean \| Promise<boolean>` | | Return `false` to skip a delivery, e.g. from your own preferences |
+| `shouldDeliver` | `({ notification, user, channel }) => boolean \| Promise<boolean>` | | Return `false` to skip a delivery. With `types`, it runs after the built-in preference check |
 | `presenceWindow` | number (ms) | `120000` | How recently a user must have polled to count as in the app |
 | `maxAttempts` | number | `5` | Sends tried before a delivery is marked `failed` |
 | `batchSize` | number | `100` | Deliveries per `processDeliveries` call |
@@ -43,6 +43,14 @@ A `routes` key that starts with `notifications.` throws when the plugin is creat
 For the `schema` option, see [Schema](/docs/notifications/schema).
 
 `channels` takes any `InboxChannel`, by name. The built-in email channel is `mailerChannel`, from `@byo-oss/notifications/mailer`, which sends through any `Mailer` from `@byo-oss/mailer`. See [Email if unread](/docs/notifications/email). `wrapsEmail` is deprecated.
+
+<Next>
+
+| Option | Type | Default | Meaning |
+|--------|------|---------|---------|
+| `types` | `NotificationTypeEntry[]` (`import type { NotificationTypeEntry } from "@byo-oss/notifications"`) | `[]` | The type catalog: `{ type, label, description?, category?, required?, requiredReason?, rules? }`. Turns on [preferences](/docs/notifications/preferences), the `notificationPreference` table and two endpoints. `rules` are the type's default routes, and `routes[type]` overrides them |
+
+</Next>
 
 ## DeliveryRule
 

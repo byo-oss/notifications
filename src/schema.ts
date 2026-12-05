@@ -158,6 +158,43 @@ export const pushSchema = {
   },
 } satisfies NonNullable<BetterAuthPlugin["schema"]>;
 
+/**
+ * Added to `schema` only when `inbox({ types })` is set. Rows are opt-outs:
+ * a row means the user turned `type` off on `channel`; no row means on.
+ */
+export const preferenceSchema = {
+  notificationPreference: {
+    fields: {
+      // the compound index's leading column covers lookups by user
+      userId: {
+        type: "string",
+        required: true,
+        references: { model: "user", field: "id", onDelete: "cascade" },
+      },
+      type: {
+        type: "string",
+        required: true,
+      },
+      // a channel in `channels`, "push" with webPush, or "inApp"
+      channel: {
+        type: "string",
+        required: true,
+      },
+      createdAt: {
+        type: "date",
+        required: true,
+      },
+    },
+    indexes: [
+      {
+        name: "notificationPreference_user_type_channel_uidx",
+        fields: ["userId", "type", "channel"],
+        unique: true,
+      },
+    ],
+  },
+} satisfies NonNullable<BetterAuthPlugin["schema"]>;
+
 export type Notification = {
   id: string;
   userId: string;
@@ -172,7 +209,12 @@ export type Notification = {
   createdAt: Date;
 };
 
-export type DeliveryStatus = "pending" | "sending" | "sent" | "skipped" | "failed";
+export type DeliveryStatus =
+  | "pending"
+  | "sending"
+  | "sent"
+  | "skipped"
+  | "failed";
 
 export type NotificationDelivery = {
   id: string;
@@ -212,4 +254,13 @@ export type PushSubscriptionRow = {
   keyId: string;
   createdAt: Date;
   lastUsedAt: Date;
+};
+
+/** One opt-out: `userId` turned `type` off on `channel`. Only exists with `types`. */
+export type NotificationPreference = {
+  id: string;
+  userId: string;
+  type: string;
+  channel: string;
+  createdAt: Date;
 };

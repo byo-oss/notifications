@@ -5,6 +5,7 @@ import type {
   InferOptionSchema,
 } from "better-auth";
 import { mergeSchema } from "better-auth/db";
+import { type NotificationTypeEntry, resolveCatalog } from "./catalog";
 import {
   deleteMemberData as deleteInboxMemberData,
   deleteOrganizationData as deleteInboxOrgData,
@@ -19,6 +20,12 @@ import {
 } from "./delivery";
 import { INBOX_ERROR_CODES } from "./error-codes";
 import {
+  subscribeWebPush,
+  unsubscribeWebPush,
+  webPushStatus,
+} from "./push/endpoints";
+import { resolveWebPush, type WebPushOptions } from "./push/options";
+import {
   listNotifications,
   markAllRead,
   markRead,
@@ -28,15 +35,16 @@ import {
   unreadCount,
 } from "./routes";
 import {
-  subscribeWebPush,
-  unsubscribeWebPush,
-  webPushStatus,
-} from "./push/endpoints";
-import { resolveWebPush, type WebPushOptions } from "./push/options";
-import { pushSchema, schema } from "./schema";
+  getNotificationPreferences,
+  setNotificationPreference,
+} from "./routes/preferences";
+import { preferenceSchema, pushSchema, schema } from "./schema";
 
-/** Every table, including the one `webPush` adds, so `schema` can rename it. */
-const fullSchema = { ...schema, ...pushSchema };
+/**
+ * Every table, including the ones `webPush` and `types` add, so `schema` can
+ * rename them.
+ */
+const fullSchema = { ...schema, ...pushSchema, ...preferenceSchema };
 
 export type InboxOptions<Channel extends string = string> = {
   /**
@@ -62,6 +70,12 @@ export type InboxOptions<Channel extends string = string> = {
    * the fallback for types without an entry. Types with no rule stay in-app.
    */
   routes?: Record<string, DeliveryRule<NoInfer<Channel> | "push">[]>;
+  /**
+   * The notification types your app sends. Each entry's `rules` are that
+   * type's default delivery rules; `routes[type]` overrides them. An entry
+   * without rules stays in-app, even when `routes["*"]` is set.
+   */
+  types?: NotificationTypeEntry<Channel>[];
   /** Return false to skip a delivery, e.g. from your own preferences store. */
   shouldDeliver?: ShouldDeliver;
   /**
@@ -116,6 +130,21 @@ export const inbox = <Channel extends string = string>(
     ...(options.channels ?? {}),
     ...(webPush ? { push: webPush.channel } : {}),
   };
+  const types = options.types ?? [];
+  if (types.length > 0) {
+    if ("inApp" in channels) {
+      throw new Error(
+        '[@byo-oss/notifications] channels.inApp is reserved when types is set: "inApp" names the in-app inbox',
+      );
+    }
+    for (const name of Object.keys(channels)) {
+      if (name.length > 191) {
+        throw new Error(
+          `[@byo-oss/notifications] channel "${name.slice(0, 40)}..." is longer than 191 characters`,
+        );
+      }
+    }
+  }
   const routes = options.routes ?? {};
   // the sweep's default limit; processDeliveries takes 1 to 1000 too
   if (
@@ -153,11 +182,14 @@ export const inbox = <Channel extends string = string>(
       seen.add(rule.channel);
     }
   }
+  const catalog = resolveCatalog(types, routes, channels);
   const opts = {
     maxFanout: options.maxFanout ?? 1000,
     appUrl: options.appUrl?.replace(/\/+$/, ""),
     channels,
     routes,
+    catalog,
+    preferences: types.length > 0,
     shouldDeliver: options.shouldDeliver,
     presenceWindow: options.presenceWindow ?? 120_000,
     maxAttempts: options.maxAttempts ?? 5,
@@ -172,17 +204,36 @@ export const inbox = <Channel extends string = string>(
           // subscriptions made for a VAPID key we no longer hold are dead weight
           await context.adapter.deleteMany({
             model: "pushSubscription",
-            where: [{ field: "keyId", operator: "ne", value: await webPush.keyId() }],
+            where: [
+              { field: "keyId", operator: "ne", value: await webPush.keyId() },
+            ],
           });
         }
       : undefined,
   };
-  // the pushSubscription table exists only with webPush; a rename for it is
-  // ignored otherwise, so the memory adapter and migrations never see it
-  const { pushSubscription: _pushRename, ...baseRename } = options.schema ?? {};
-  const mergedSchema = webPush
-    ? mergeSchema(fullSchema, options.schema)
-    : mergeSchema(schema, baseRename);
+  // the pushSubscription table exists only with webPush and
+  // notificationPreference only with types; a rename for a missing table is
+  // ignored, so the memory adapter and migrations never see it. mergeSchema
+  // writes renames into the object it's given, so each call gets a copy and
+  // one instance's rename can't leak into the next.
+  const {
+    pushSubscription: pushRename,
+    notificationPreference: preferenceRename,
+    ...baseRename
+  } = options.schema ?? {};
+  const mergedSchema = {
+    ...mergeSchema(structuredClone(schema), baseRename),
+    ...(webPush
+      ? mergeSchema(structuredClone(pushSchema), {
+          pushSubscription: pushRename,
+        })
+      : {}),
+    ...(opts.preferences
+      ? mergeSchema(structuredClone(preferenceSchema), {
+          notificationPreference: preferenceRename,
+        })
+      : {}),
+  };
   return {
     id: "inbox",
     schema: mergedSchema,
@@ -194,6 +245,8 @@ export const inbox = <Channel extends string = string>(
       markSeen: markSeen(),
       markAllRead: markAllRead(),
       unreadCount: unreadCount(opts),
+      getNotificationPreferences: getNotificationPreferences(opts),
+      setNotificationPreference: setNotificationPreference(opts),
       ...(webPush
         ? {
             subscribeWebPush: subscribeWebPush(webPush),
@@ -217,7 +270,12 @@ export const inbox = <Channel extends string = string>(
                 // (memory, MongoDB) would otherwise keep the rows forever
                 after: async (user) => {
                   try {
-                    await deleteUserRows(context, user.id, !!webPush);
+                    await deleteUserRows(
+                      context,
+                      user.id,
+                      !!webPush,
+                      opts.preferences,
+                    );
                   } catch (error) {
                     context.logger.error(
                       `[@byo-oss/notifications] cleanup after deleting user ${user.id} failed`,
@@ -232,7 +290,8 @@ export const inbox = <Channel extends string = string>(
       };
     },
     hooks: {
-      after: options.organizationCleanup === false ? [] : [organizationCleanupHook],
+      after:
+        options.organizationCleanup === false ? [] : [organizationCleanupHook],
     },
     $ERROR_CODES: INBOX_ERROR_CODES,
     options,
@@ -262,36 +321,28 @@ export const inbox = <Channel extends string = string>(
   } satisfies ByoPlugin<BetterAuthPlugin>;
 };
 
-export {
-  type DeliveryContext,
-  type DeliveryRule,
-  type Duration,
-  type InboxChannel,
-  type ShouldDeliver,
-  type SweepResult,
-} from "./delivery";
-export { PermanentDeliveryError } from "./permanent";
-export { generateVapidKeys } from "./push/crypto";
-export { DEFAULT_PUSH_HOSTS } from "./push/hosts";
-export type { WebPushOptions } from "./push/options";
-export type {
-  PushPayload,
-} from "./push/payload";
-export type {
-  PushRequest,
-  PushResponse,
-  PushTransport,
-} from "./push/transport";
-export type { PushUrgency } from "./push/channel";
+export type { NotificationTypeEntry } from "./catalog";
 export {
   type AuthWithContext,
   deleteMemberData,
+  deleteNotificationPreferences,
   deleteOrganizationData,
   type ExportedDelivery,
   type ExportedNotification,
+  type ExportedNotificationPreference,
+  type ExportNotificationPreferencesDataOptions,
   type ExportNotificationsDataOptions,
+  exportNotificationPreferencesData,
   exportNotificationsData,
 } from "./data";
+export type {
+  DeliveryContext,
+  DeliveryRule,
+  Duration,
+  InboxChannel,
+  ShouldDeliver,
+  SweepResult,
+} from "./delivery";
 export { INBOX_ERROR_CODES } from "./error-codes";
 export {
   type DeliveryFailedEvent,
@@ -300,9 +351,21 @@ export {
   type NotificationsEvent,
   type NotificationsEventType,
 } from "./events";
+export { PermanentDeliveryError } from "./permanent";
+export type { PushUrgency } from "./push/channel";
+export { generateVapidKeys } from "./push/crypto";
+export { DEFAULT_PUSH_HOSTS } from "./push/hosts";
+export type { WebPushOptions } from "./push/options";
+export type { PushPayload } from "./push/payload";
+export type {
+  PushRequest,
+  PushResponse,
+  PushTransport,
+} from "./push/transport";
 export type {
   DeliveryStatus,
   Notification,
   NotificationDelivery,
+  NotificationPreference,
   PushSubscriptionRow,
 } from "./schema";

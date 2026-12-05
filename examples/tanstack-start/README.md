@@ -29,6 +29,32 @@ Sign up, press **Send me a notification**, and open the bell.
 `InboxButton` and `InboxPanel` are styled with Tailwind and shadcn tokens; this
 example doesn't set those up, so the panel renders unstyled.
 
+## Preferences
+
+`src/routes/preferences.tsx` renders `<NotificationPreferences client={authClient} />`.
+The catalog lives in `inbox({ types })` in `src/lib/auth-options.ts`: one required
+type (`billing.payment_failed`, its toggle is disabled) and one the user can turn
+off (`comment.created`). `comment.created` also has `rules: [{ channel: "email" }]`,
+sent through a stand-in email channel that only logs, so the example needs no mail
+credentials. `scripts/migrate.ts` migrates from the same options, so the preferences table
+is created with the rest.
+
+## Packed tarball
+
+`package.json` has an `overrides` entry that points `@byo-oss/notifications` at
+`.tarballs/byo-oss-notifications-0.15.0.tgz`, so the example runs against a packed
+build of this repo instead of the published package. The folder is gitignored.
+
+To repack it, from the repo root:
+
+```
+bun run build && npm pack
+cp byo-oss-notifications-*.tgz examples/tanstack-start/.tarballs/byo-oss-notifications-0.15.0.tgz
+```
+
+Then `bun install` in the example. To use the published package instead, delete
+the `overrides` entry (and `.tarballs/`) and reinstall.
+
 ## End-to-end tests
 
 `tests/inbox.e2e.ts` runs on [e2e](https://www.npmjs.com/package/e2e), with no
@@ -46,6 +72,10 @@ The runner starts the app on a free port against a fresh `e2e.db`. It checks:
 - clicking the notification lands on exactly `/settings?tab=billing#card`,
   without a page load (a `window` marker set before the click survives)
 - hopping between routes afterwards makes no new `inbox/list` requests
+
+`tests/preferences.e2e.ts` turns `comment.created` off in-app on the preferences
+page, sends that notification, and checks no inbox row appears. It also checks the
+required type's toggle is disabled.
 
 e2e needs Node 22.22.3+ or 24.8+.
 

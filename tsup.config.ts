@@ -13,7 +13,13 @@ export default defineConfig([
     // clean is done in the build script — with two parallel configs, tsup's
     // own clean races the other config's output and can delete emitted files
     clean: false,
-    external: ["react", "better-auth", "zod", "@wraps.dev/email", "@byo-oss/mailer"],
+    external: [
+      "react",
+      "better-auth",
+      "zod",
+      "@wraps.dev/email",
+      "@byo-oss/mailer",
+    ],
   },
   {
     // ESM only: vitest throws when it's require()d

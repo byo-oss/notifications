@@ -113,8 +113,18 @@ export async function deriveKeys(input: {
     input.asPublic,
   );
   const ikm = await hkdf(ecdhSecret, input.authSecret, keyInfo, 256);
-  const cek = await hkdf(ikm, input.salt, utf8("Content-Encoding: aes128gcm\0"), 128);
-  const nonce = await hkdf(ikm, input.salt, utf8("Content-Encoding: nonce\0"), 96);
+  const cek = await hkdf(
+    ikm,
+    input.salt,
+    utf8("Content-Encoding: aes128gcm\0"),
+    128,
+  );
+  const nonce = await hkdf(
+    ikm,
+    input.salt,
+    utf8("Content-Encoding: nonce\0"),
+    96,
+  );
   return { ecdhSecret, ikm, cek, nonce };
 }
 
@@ -174,9 +184,13 @@ export async function encryptPushMessage(
     authSecret: input.auth,
     salt,
   });
-  const aes = await subtle().importKey("raw", cek as BufferSource, "AES-GCM", false, [
-    "encrypt",
-  ]);
+  const aes = await subtle().importKey(
+    "raw",
+    cek as BufferSource,
+    "AES-GCM",
+    false,
+    ["encrypt"],
+  );
   // 0x02 marks the last (here the only) record
   const record = concat(input.plaintext, new Uint8Array([2]));
   const ciphertext = new Uint8Array(
@@ -212,7 +226,8 @@ export type VapidConfig = {
 /** Lifetime of a signed token. RFC 8292 caps `exp` at 24 hours; this stays well under. */
 export const VAPID_TOKEN_SECONDS = 12 * 60 * 60;
 
-const base64UrlJson = (value: unknown) => toBase64Url(utf8(JSON.stringify(value)));
+const base64UrlJson = (value: unknown) =>
+  toBase64Url(utf8(JSON.stringify(value)));
 
 /** The JWT of RFC 8292 section 2: `{ aud, exp, sub }`, signed ES256. */
 export async function signVapidJwt(
@@ -250,7 +265,9 @@ export function validateVapid(vapid: VapidConfig): string | null {
   if (!privateKey || privateKey.length !== P256_PRIVATE_LENGTH) {
     return "vapid.privateKey must be a base64url 32-byte P-256 private key";
   }
-  if (!/^(mailto:[^\s@]+@[^\s@]+|https:\/\/[^\s/]+\S*)$/.test(vapid.subject ?? "")) {
+  if (
+    !/^(mailto:[^\s@]+@[^\s@]+|https:\/\/[^\s/]+\S*)$/.test(vapid.subject ?? "")
+  ) {
     return "vapid.subject must be a mailto: or https: URI";
   }
   return null;
@@ -270,7 +287,9 @@ export async function vapidKeyId(publicKey: string): Promise<string> {
  * the two halves match, by signing a probe and verifying it. A mismatched pair
  * would get every push refused with 403, which deletes the subscription.
  */
-export async function createVapidSigner(vapid: VapidConfig): Promise<VapidSigner> {
+export async function createVapidSigner(
+  vapid: VapidConfig,
+): Promise<VapidSigner> {
   const publicRaw = fromBase64Url(vapid.publicKey)!;
   const privateRaw = fromBase64Url(vapid.privateKey)!;
   const mismatch = () =>
@@ -324,7 +343,9 @@ export async function generateVapidKeys(): Promise<{
   privateKey: string;
 }> {
   const pair = await subtle().generateKey(ECDSA, true, ["sign", "verify"]);
-  const publicKey = new Uint8Array(await subtle().exportKey("raw", pair.publicKey));
+  const publicKey = new Uint8Array(
+    await subtle().exportKey("raw", pair.publicKey),
+  );
   const jwk = await subtle().exportKey("jwk", pair.privateKey);
   return { publicKey: toBase64Url(publicKey), privateKey: jwk.d! };
 }

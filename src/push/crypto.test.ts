@@ -6,8 +6,8 @@ import {
   generateVapidKeys,
   MAX_PLAINTEXT_BYTES,
   signVapidJwt,
-  validateVapid,
   VAPID_TOKEN_SECONDS,
+  validateVapid,
 } from "./crypto";
 import { decryptPushMessage } from "./decrypt";
 import { fromBase64Url, toBase64Url, utf8 } from "./encoding";
@@ -143,7 +143,9 @@ describe("encryptPushMessage", () => {
     );
     return {
       privateKey: pair.privateKey,
-      p256dh: new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey)),
+      p256dh: new Uint8Array(
+        await crypto.subtle.exportKey("raw", pair.publicKey),
+      ),
       auth: crypto.getRandomValues(new Uint8Array(16)),
     };
   };
@@ -151,8 +153,16 @@ describe("encryptPushMessage", () => {
   it("uses a fresh sender key and salt every time and round-trips", async () => {
     const r = await receiver();
     const text = utf8('{"title":"Hello"}');
-    const a = await encryptPushMessage({ plaintext: text, p256dh: r.p256dh, auth: r.auth });
-    const b = await encryptPushMessage({ plaintext: text, p256dh: r.p256dh, auth: r.auth });
+    const a = await encryptPushMessage({
+      plaintext: text,
+      p256dh: r.p256dh,
+      auth: r.auth,
+    });
+    const b = await encryptPushMessage({
+      plaintext: text,
+      p256dh: r.p256dh,
+      auth: r.auth,
+    });
     expect(toBase64Url(a)).not.toBe(toBase64Url(b));
     expect(toBase64Url(a.slice(0, 16))).not.toBe(toBase64Url(b.slice(0, 16)));
     expect(await decryptPushMessage(a, r)).toEqual(text);
@@ -162,7 +172,11 @@ describe("encryptPushMessage", () => {
     expect(MAX_PLAINTEXT_BYTES).toBe(3993);
     const r = await receiver();
     const text = new Uint8Array(MAX_PLAINTEXT_BYTES).fill(0x61);
-    const body = await encryptPushMessage({ plaintext: text, p256dh: r.p256dh, auth: r.auth });
+    const body = await encryptPushMessage({
+      plaintext: text,
+      p256dh: r.p256dh,
+      auth: r.auth,
+    });
     expect(body.length).toBe(4096);
     expect(await decryptPushMessage(body, r)).toEqual(text);
   });
@@ -181,12 +195,20 @@ describe("encryptPushMessage", () => {
   it("refuses a bad auth secret and a point that isn't on the curve", async () => {
     const r = await receiver();
     await expect(
-      encryptPushMessage({ plaintext: utf8("x"), p256dh: r.p256dh, auth: new Uint8Array(8) }),
+      encryptPushMessage({
+        plaintext: utf8("x"),
+        p256dh: r.p256dh,
+        auth: new Uint8Array(8),
+      }),
     ).rejects.toThrow();
     const offCurve = new Uint8Array(65).fill(1);
     offCurve[0] = 4;
     await expect(
-      encryptPushMessage({ plaintext: utf8("x"), p256dh: offCurve, auth: r.auth }),
+      encryptPushMessage({
+        plaintext: utf8("x"),
+        p256dh: offCurve,
+        auth: r.auth,
+      }),
     ).rejects.toThrow();
   });
 });
@@ -206,7 +228,11 @@ const decodeJson = (part: string) =>
 
 describe("VAPID (RFC 8292)", () => {
   it("accepts the RFC's example token under its published public key", async () => {
-    const [header, claims, signature] = RFC8292.jwt.split(".") as [string, string, string];
+    const [header, claims, signature] = RFC8292.jwt.split(".") as [
+      string,
+      string,
+      string,
+    ];
     expect(decodeJson(header)).toEqual({ typ: "JWT", alg: "ES256" });
     expect(decodeJson(claims)).toEqual({
       aud: "https://push.example.net",
@@ -240,7 +266,11 @@ describe("VAPID (RFC 8292)", () => {
       exp: 1453523768,
       sub: "mailto:push@example.com",
     });
-    const [header, claims, signature] = jwt.split(".") as [string, string, string];
+    const [header, claims, signature] = jwt.split(".") as [
+      string,
+      string,
+      string,
+    ];
     const [rfcHeader, rfcClaims] = RFC8292.jwt.split(".");
     expect(header).toBe(rfcHeader);
     expect(claims).toBe(rfcClaims);
@@ -270,7 +300,9 @@ describe("VAPID (RFC 8292)", () => {
         exp: Math.floor(now / 1000) + VAPID_TOKEN_SECONDS,
         sub: subject,
       });
-      expect(claims.exp - Math.floor(now / 1000)).toBeLessThanOrEqual(24 * 3600);
+      expect(claims.exp - Math.floor(now / 1000)).toBeLessThanOrEqual(
+        24 * 3600,
+      );
       expect(claims.exp).toBeGreaterThan(Math.floor(now / 1000));
 
       const publicKey = await crypto.subtle.importKey(
@@ -296,7 +328,9 @@ describe("VAPID (RFC 8292)", () => {
       const header = await signer.authorization(
         new URL("https://web.push.apple.com/QGxm"),
       );
-      const claims = decodeJson(/t=([^.]+\.[^.]+)\./.exec(header)![1]!.split(".")[1]!);
+      const claims = decodeJson(
+        /t=([^.]+\.[^.]+)\./.exec(header)![1]!.split(".")[1]!,
+      );
       expect(claims.aud).toBe("https://web.push.apple.com");
     });
 
@@ -315,7 +349,11 @@ describe("VAPID (RFC 8292)", () => {
       const a = await generateVapidKeys();
       const b = await generateVapidKeys();
       await expect(
-        createVapidSigner({ subject, publicKey: a.publicKey, privateKey: b.privateKey }),
+        createVapidSigner({
+          subject,
+          publicKey: a.publicKey,
+          privateKey: b.privateKey,
+        }),
       ).rejects.toThrow(/does not belong/);
     });
   });
@@ -325,7 +363,9 @@ describe("VAPID (RFC 8292)", () => {
       const keys = await generateVapidKeys();
       const subject = "mailto:ops@example.test";
       expect(validateVapid({ subject, ...keys })).toBeNull();
-      expect(validateVapid({ subject: "https://example.test/contact", ...keys })).toBeNull();
+      expect(
+        validateVapid({ subject: "https://example.test/contact", ...keys }),
+      ).toBeNull();
       const bad = [
         { subject, publicKey: "short", privateKey: keys.privateKey },
         { subject, publicKey: keys.publicKey, privateKey: keys.publicKey },

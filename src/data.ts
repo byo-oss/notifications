@@ -6,7 +6,11 @@ import {
 } from "better-auth";
 import { createAuthMiddleware, isAPIError } from "better-auth/api";
 import { findManyIn, IN_CHUNK } from "./adapter";
-import type { Notification, NotificationDelivery } from "./schema";
+import type {
+  Notification,
+  NotificationDelivery,
+  NotificationPreference,
+} from "./schema";
 
 /**
  * Any better-auth instance (your `auth`). Loose on purpose: a typed instance's
@@ -77,6 +81,7 @@ export async function deleteUserRows(
   context: AuthContext,
   userId: string,
   pushSubscriptions = false,
+  preferences = false,
 ) {
   const adapter = await currentAdapter(context);
   await deleteNotifications(adapter, [{ field: "userId", value: userId }]);
@@ -93,6 +98,13 @@ export async function deleteUserRows(
   if (pushSubscriptions) {
     await adapter.deleteMany({
       model: "pushSubscription",
+      where: [{ field: "userId", value: userId }],
+    });
+  }
+  // the table exists only with the types option
+  if (preferences) {
+    await adapter.deleteMany({
+      model: "notificationPreference",
       where: [{ field: "userId", value: userId }],
     });
   }
@@ -339,8 +351,7 @@ export async function exportNotificationsData(
   // last one returned
   const rows = fresh.slice(0, limit);
   rows.sort(
-    (a, b) =>
-      timeOf(a) - timeOf(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    (a, b) => timeOf(a) - timeOf(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
   );
 
   const [users, deliveries] = await Promise.all([
@@ -371,4 +382,129 @@ export async function exportNotificationsData(
         ? encodeCursor(cursorAfter(rows, from, exported))
         : null,
   };
+}
+
+// the catalog's types, from the inbox plugin on this auth instance; the
+// notificationPreference table exists only when there are some
+async function preferencesContext(auth: AuthWithContext, caller: string) {
+  const context = await inboxContext(auth, caller);
+  const plugin = context.options.plugins?.find((p) => p.id === "inbox") as
+    | { options?: { types?: { type: string }[] } }
+    | undefined;
+  const types = plugin?.options?.types ?? [];
+  if (types.length === 0) {
+    throw new Error(
+      `[@byo-oss/notifications] ${caller} needs the types option: without it there is no notificationPreference table`,
+    );
+  }
+  return { context, types };
+}
+
+/** One opt-out as exported, with the user's email and `createdAt` as an ISO string. */
+export type ExportedNotificationPreference = {
+  userId: string;
+  /** The user's email, to match them in the tool you're moving to. */
+  userEmail: string | null;
+  type: string;
+  channel: string;
+  createdAt: string;
+};
+
+export type ExportNotificationPreferencesDataOptions = {
+  /** `cursor` from the previous page. Omit for the first page. */
+  cursor?: string | null;
+  /**
+   * Rows per page, 1 to 1000.
+   * @default 500
+   */
+  limit?: number;
+};
+
+/**
+ * Exports every stored preference (each row is an opt-out: that user turned
+ * that type off on that channel), a page at a time, with the user's email.
+ * Server-only. Needs the `types` option. Preferences belong to users, not
+ * organizations, so there is no per-organization export.
+ *
+ * Pages are an offset over `id`. A row deleted mid-export (a user turning a
+ * channel back on) can shift a later row onto a page already read, so rerun
+ * from the start if the data changed meanwhile.
+ */
+export async function exportNotificationPreferencesData(
+  auth: AuthWithContext,
+  options: ExportNotificationPreferencesDataOptions = {},
+): Promise<{
+  preferences: ExportedNotificationPreference[];
+  cursor: string | null;
+}> {
+  const caller = "exportNotificationPreferencesData";
+  const fail = (message: string) =>
+    new Error(`[@byo-oss/notifications] ${caller}: ${message}`);
+  const limit = options.limit ?? 500;
+  if (!Number.isInteger(limit) || limit < 1 || limit > EXPORT_LIMIT_MAX) {
+    throw fail(`limit must be an integer from 1 to ${EXPORT_LIMIT_MAX}`);
+  }
+  let offset = 0;
+  if (options.cursor) {
+    if (!/^\d+$/.test(options.cursor)) {
+      throw fail(`invalid cursor: ${options.cursor}`);
+    }
+    offset = Number(options.cursor);
+  }
+  const { context } = await preferencesContext(auth, caller);
+  const adapter = await currentAdapter(context);
+  // one row past the page says whether another page follows
+  const page = await adapter.findMany<NotificationPreference>({
+    model: "notificationPreference",
+    limit: limit + 1,
+    offset,
+    sortBy: { field: "id", direction: "asc" },
+  });
+  const rows = page.slice(0, limit);
+  const users = await findManyIn<{ id: string; email: string }>(adapter, {
+    model: "user",
+    field: "id",
+    values: rows.map((row) => row.userId),
+    select: ["id", "email"],
+  });
+  const emails = new Map(users.map((user) => [user.id, user.email]));
+  return {
+    preferences: rows.map((row) => ({
+      userId: row.userId,
+      userEmail: emails.get(row.userId) ?? null,
+      type: row.type,
+      channel: row.channel,
+      createdAt: new Date(row.createdAt).toISOString(),
+    })),
+    cursor: page.length > limit ? String(offset + limit) : null,
+  };
+}
+
+/**
+ * Deletes every user's stored preferences for a type that is no longer in the
+ * catalog. Rows for a retired type stay in force while the type is still
+ * sent; call this once you've stopped sending it. Refuses a type that is
+ * still in `types`. Inside a better-auth transaction (`runWithTransaction`)
+ * it runs in that transaction and rolls back with it.
+ */
+export async function deleteNotificationPreferences(
+  auth: AuthWithContext,
+  { type }: { type: string },
+): Promise<{ deleted: number }> {
+  const caller = "deleteNotificationPreferences";
+  const { context, types } = await preferencesContext(auth, caller);
+  if (!type) {
+    throw new Error(`[@byo-oss/notifications] ${caller}: type is empty`);
+  }
+  if (types.some((entry) => entry.type === type)) {
+    throw new Error(
+      `[@byo-oss/notifications] ${caller}: "${type}" is in the catalog; remove it from types first`,
+    );
+  }
+  const adapter = await currentAdapter(context);
+  const deleted = await adapter.deleteMany({
+    model: "notificationPreference",
+    where: [{ field: "type", value: type }],
+  });
+  return { deleted };
 }

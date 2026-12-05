@@ -33,6 +33,7 @@ Changing the pair later invalidates every subscription. See [Rotating the key](#
 ### Turn on `webPush` and route a type to `push`
 
 ```ts title="lib/auth.ts"
+import { betterAuth } from "better-auth";
 import { inbox } from "@byo-oss/notifications";
 
 export const auth = betterAuth({
@@ -190,7 +191,7 @@ Across all of a user's devices:
 - **If none accepts and none can be retried, it throws `PermanentDeliveryError`.** The delivery fails at once.
 - **If every device was gone, or the user has no devices, it resolves.** A delivery with nothing to send is marked `sent`, so a `throttle` rule on a push route also counts it.
 
-Deliveries are at-least-once, like every channel. `shouldDeliver` and `ifUnreadAfter` work on `push` as on any channel, so a per-user opt-out is a `shouldDeliver` check.
+Deliveries are at-least-once, like every channel. `shouldDeliver` and `ifUnreadAfter` work on `push` as on any channel, so a per-user opt-out is a `shouldDeliver` check, or, with `types`, a [preference](/docs/notifications/preferences) the user sets for the `push` channel.
 
 Errors from the channel carry a count and HTTP statuses only, for example `web push failed for 1 of 2 subscriptions (503, network), will retry`. That text is stored in `detail` and logged by the sweep, so it never holds an endpoint, a key, a title or a body.
 
@@ -203,7 +204,16 @@ Every row records the `keyId` of the VAPID key it was saved under. Browsers tie 
 `@byo-oss/notifications/testing` has a fake push service and a fake browser:
 
 ```ts title="push.test.ts"
+import { inbox } from "@byo-oss/notifications";
+import type { DeliveryRule } from "@byo-oss/notifications";
 import { fakePushSubscription, fakePushTransport } from "@byo-oss/notifications/testing";
+import { betterAuth } from "better-auth";
+import { expect } from "vitest";
+
+declare const vapid: { subject: string; publicKey: string; privateKey: string };
+declare const routes: Record<string, DeliveryRule[]>;
+declare const headers: Headers; // the signed-in user's session headers
+declare const userId: string;
 
 const transport = fakePushTransport(); // records sends, never touches the network
 const auth = betterAuth({ plugins: [inbox({ webPush: { vapid, transport }, routes })] });

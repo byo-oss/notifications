@@ -239,11 +239,7 @@ export function useInbox(
       const inFlight = inFlightRef.current;
       if (inFlight?.scope === scope) return inFlight.promise;
       const last = lastRefreshRef.current;
-      if (
-        ifStale &&
-        last?.scope === scope &&
-        Date.now() - last.at < STALE_MS
-      ) {
+      if (ifStale && last?.scope === scope && Date.now() - last.at < STALE_MS) {
         return Promise.resolve();
       }
 
@@ -271,7 +267,8 @@ export function useInbox(
           if (scopeRef.current === scope) setIsLoading(false);
         }
       })().finally(() => {
-        if (inFlightRef.current?.promise === promise) inFlightRef.current = null;
+        if (inFlightRef.current?.promise === promise)
+          inFlightRef.current = null;
       });
       inFlightRef.current = { scope, promise };
       return promise;
@@ -345,7 +342,9 @@ export function useInbox(
           readsRef.current.set(id, settledAt);
           // a list computed during the POST missed this read, and nothing else re-applies it
           setNotifications((prev) =>
-            prev.map((n) => (n.id === id && !n.read ? { ...n, read: true } : n)),
+            prev.map((n) =>
+              n.id === id && !n.read ? { ...n, read: true } : n,
+            ),
           );
         } else if (readsRef.current.get(id) === write) {
           // not committed: drop this write's mark, and flip back the row it changed
@@ -435,7 +434,9 @@ export function useInbox(
         if (inScope) {
           setNotifications((prev) =>
             prev.map((n) =>
-              held.has(n.id) && n.read && (readsRef.current.get(n.id) ?? 0) <= write
+              held.has(n.id) &&
+              n.read &&
+              (readsRef.current.get(n.id) ?? 0) <= write
                 ? { ...n, read: false }
                 : n,
             ),
@@ -452,6 +453,7 @@ export function useInbox(
 
   // A pending retry belongs to the scope and mount it was scheduled in, so a
   // scope change or unmount drops it. An attempt still in flight sees the flag.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: scope is a deliberate trigger, so a scope change cancels the pending retry
   useEffect(() => {
     mountedRef.current = true;
     return () => {

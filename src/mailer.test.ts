@@ -1,4 +1,9 @@
-import { memoryMailer, type Mailer, type MailMessage, PermanentMailError } from "@byo-oss/mailer";
+import {
+  type Mailer,
+  type MailMessage,
+  memoryMailer,
+  PermanentMailError,
+} from "@byo-oss/mailer";
 import { describe, expect, it, vi } from "vitest";
 import { mailerChannel } from "./mailer";
 import { isPermanent, PermanentDeliveryError } from "./permanent";
@@ -35,8 +40,7 @@ async function deliveries(auth: { $context: Promise<any> }) {
 
 // T1: the InboxChannel contract, on the real memoryMailer
 testChannel(() => mailerChannel({ mailer: memoryMailer() }), {
-  failing: () =>
-    mailerChannel({ mailer: memoryMailer({ fail: "retry" }) }),
+  failing: () => mailerChannel({ mailer: memoryMailer({ fail: "retry" }) }),
   permanentlyFailing: () =>
     mailerChannel({ mailer: memoryMailer({ fail: "permanent" }) }),
 });
@@ -148,9 +152,13 @@ describe("mailerChannel errors", () => {
   });
 
   it("gives a branded non-Error a message instead of an empty one", async () => {
-    const branded = Object.defineProperty({}, Symbol.for("@byo-oss/mailer/permanent"), {
-      value: true,
-    });
+    const branded = Object.defineProperty(
+      {},
+      Symbol.for("@byo-oss/mailer/permanent"),
+      {
+        value: true,
+      },
+    );
     const channel = mailerChannel({
       mailer: {
         send: async () => {

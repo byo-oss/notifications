@@ -4,14 +4,21 @@ import { inbox } from "./index";
 import { createTestAuth } from "./test-utils";
 
 // What `inbox()` looked like in 0.11.4. Without the `webPush` option none of
-// this may change: no new tables, no new fields, no new routes, no new keys.
+// this may change: no new tables, no new fields, no push routes, no push keys.
+// The two preference endpoints (0.15) are always registered: without `types`
+// they answer PREFERENCES_DISABLED rather than 404.
 describe("inbox() without webPush", () => {
   it("creates only the three 0.11 tables", () => {
     const tables = getAuthTables({ plugins: [inbox()] });
     const own = Object.fromEntries(
       Object.entries(tables)
         .filter(([model]) =>
-          ["notification", "notificationDelivery", "inboxPresence", "pushSubscription"].includes(model),
+          [
+            "notification",
+            "notificationDelivery",
+            "inboxPresence",
+            "pushSubscription",
+          ].includes(model),
         )
         .map(([model, table]) => [
           model,
@@ -200,12 +207,18 @@ describe("inbox() without webPush", () => {
         key,
         {
           path: (endpoint as { path?: string }).path ?? null,
-          method: (endpoint as { options?: { method?: string } }).options?.method ?? null,
+          method:
+            (endpoint as { options?: { method?: string } }).options?.method ??
+            null,
         },
       ]),
     );
     expect(endpoints).toMatchInlineSnapshot(`
       {
+        "getNotificationPreferences": {
+          "method": "GET",
+          "path": "/inbox/preferences",
+        },
         "listNotifications": {
           "method": "GET",
           "path": "/inbox/list",
@@ -230,6 +243,10 @@ describe("inbox() without webPush", () => {
           "method": "POST",
           "path": null,
         },
+        "setNotificationPreference": {
+          "method": "POST",
+          "path": "/inbox/preferences/set",
+        },
         "unreadCount": {
           "method": "GET",
           "path": "/inbox/unread-count",
@@ -240,19 +257,27 @@ describe("inbox() without webPush", () => {
 
   it("adds the same auth.api keys and no push route", async () => {
     const auth = createTestAuth();
-    expect(Object.keys(auth.api).filter((key) => /notif|inbox|push|unread|mark|deliver/i.test(key)).sort()).toMatchInlineSnapshot(`
+    expect(
+      Object.keys(auth.api)
+        .filter((key) => /notif|inbox|push|unread|mark|deliver/i.test(key))
+        .sort(),
+    ).toMatchInlineSnapshot(`
       [
+        "getNotificationPreferences",
         "listNotifications",
         "markAllRead",
         "markRead",
         "markSeen",
         "notify",
         "processDeliveries",
+        "setNotificationPreference",
         "unreadCount",
       ]
     `);
     const response = await auth.handler(
-      new Request("http://localhost:3000/api/auth/inbox/push/status", { method: "POST" }),
+      new Request("http://localhost:3000/api/auth/inbox/push/status", {
+        method: "POST",
+      }),
     );
     expect(response.status).toBe(404);
   });

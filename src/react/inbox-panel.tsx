@@ -109,7 +109,9 @@ export function InboxPanel({
                   <button
                     type="button"
                     onClick={() => {
-                      void inbox.markRead(notification.id).catch(ignoreRejection);
+                      void inbox
+                        .markRead(notification.id)
+                        .catch(ignoreRejection);
                       if (notification.href) onNavigate?.(notification.href);
                     }}
                     className="flex w-full items-start gap-2 px-3 py-2.5 text-left hover:bg-accent/50"

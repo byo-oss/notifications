@@ -1,4 +1,9 @@
-import { SandboxError, SESError, ValidationError, WrapsEmail } from "@wraps.dev/email";
+import {
+  SandboxError,
+  SESError,
+  ValidationError,
+  WrapsEmail,
+} from "@wraps.dev/email";
 import { describe, expect, it, vi } from "vitest";
 import type { DeliveryContext } from "./delivery";
 import { PermanentDeliveryError } from "./permanent";
@@ -33,7 +38,10 @@ function context(overrides: Partial<DeliveryContext["notification"]> = {}) {
 
 testChannel(
   () =>
-    wrapsEmail({ from: "notify@acme.test", client: { send: async () => ({}) } }),
+    wrapsEmail({
+      from: "notify@acme.test",
+      client: { send: async () => ({}) },
+    }),
   {
     failing: () =>
       wrapsEmail({
@@ -69,7 +77,9 @@ function rejecting(error: unknown) {
 
 describe("wrapsEmail", () => {
   it("sends the rendered notification to the user's address", async () => {
-    const send = vi.fn().mockResolvedValue({ messageId: "m1", requestId: "r1" });
+    const send = vi
+      .fn()
+      .mockResolvedValue({ messageId: "m1", requestId: "r1" });
     const channel = wrapsEmail({
       from: "Acme <notify@acme.test>",
       replyTo: "help@acme.test",
@@ -128,7 +138,9 @@ describe("wrapsEmail", () => {
   });
 
   it("keeps a sender or config error retrying, since it affects every send", async () => {
-    const channel = rejecting(new ValidationError("Invalid email format in field: from", "from"));
+    const channel = rejecting(
+      new ValidationError("Invalid email format in field: from", "from"),
+    );
     const error = await channel.deliver(context()).catch((e) => e);
     expect(error).not.toBeInstanceOf(PermanentDeliveryError);
     expect(error.permanent).toBeUndefined();
@@ -136,7 +148,9 @@ describe("wrapsEmail", () => {
 
   it("keeps throttling, network and account errors retrying", async () => {
     const errors = [
-      Object.assign(new Error("Rate exceeded"), { name: "ThrottlingException" }),
+      Object.assign(new Error("Rate exceeded"), {
+        name: "ThrottlingException",
+      }),
       new SESError("Rate exceeded", "Throttling", "req-1", true),
       new SESError("Service unavailable", "ServiceUnavailable", "req-2", true),
       new TypeError("fetch failed"),
@@ -172,7 +186,10 @@ describe("wrapsEmail", () => {
     });
     await channel.deliver(context());
     expect(send).toHaveBeenCalledWith(
-      expect.objectContaining({ subject: "[Acme] Payment <failed>", text: "hi" }),
+      expect.objectContaining({
+        subject: "[Acme] Payment <failed>",
+        text: "hi",
+      }),
     );
   });
 
@@ -180,7 +197,9 @@ describe("wrapsEmail", () => {
     const send = vi.fn().mockResolvedValue({});
     const auth = createTestAuth({
       appUrl: "https://app.acme.test/",
-      channels: { email: wrapsEmail({ from: "notify@acme.test", client: { send } }) },
+      channels: {
+        email: wrapsEmail({ from: "notify@acme.test", client: { send } }),
+      },
       routes: { "*": [{ channel: "email" }] },
     });
     const alice = await signUpUser(auth, "alice@example.com");
@@ -209,7 +228,9 @@ describe("notificationUrl", () => {
     expect(notificationUrl(context({ href: null }))).toBe(
       "https://app.acme.test",
     );
-    expect(notificationUrl({ ...context(), appUrl: undefined })).toBeUndefined();
+    expect(
+      notificationUrl({ ...context(), appUrl: undefined }),
+    ).toBeUndefined();
   });
 
   it("leaves the button out when there is no link", () => {

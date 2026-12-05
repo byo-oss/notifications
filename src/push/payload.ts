@@ -50,7 +50,12 @@ export function inAppPath(
   } else {
     path = href.startsWith("/") ? href : `/${href}`;
   }
-  if (path.startsWith("//") || path.startsWith("/\\") || /[\u0000-\u001f]/.test(path)) {
+  if (
+    path.startsWith("//") ||
+    path.startsWith("/\\") ||
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting control characters in a path is the point of this check
+    /[\u0000-\u001f]/.test(path)
+  ) {
     return undefined;
   }
   return [...path].length > MAX_HREF ? undefined : path;
