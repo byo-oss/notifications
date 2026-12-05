@@ -121,9 +121,15 @@ export function useNotificationPreferences(
   const writes = useRef(0);
   const unsettled = useRef(0);
   const failedSinceRefetch = useRef(false);
+  // Loads started, and the newest one applied: an older response never
+  // overwrites a newer one (a slow first load behind a focus load).
+  const loads = useRef(0);
+  const appliedLoad = useRef(0);
 
   const load = useCallback(async (mode: LoadMode) => {
     const started = writes.current;
+    loads.current += 1;
+    const id = loads.current;
     let res: Awaited<
       ReturnType<PreferencesFetchClient["getNotificationPreferences"]>
     >;
@@ -134,7 +140,17 @@ export function useNotificationPreferences(
     }
     if (!mountedRef.current) return;
     if (mode === "initial") setIsLoading(false);
-    else if (writes.current !== started) return;
+    if (id < appliedLoad.current) return;
+    if (mode !== "initial" && writes.current !== started) {
+      // a save started meanwhile; if this load was checking a failed save,
+      // check again once the new save settles
+      if (mode === "afterFailedSave") {
+        if (unsettled.current === 0) void load("afterFailedSave");
+        else failedSinceRefetch.current = true;
+      }
+      return;
+    }
+    appliedLoad.current = id;
     const { data, error } = res;
     if (data) {
       setConfirmed(data);
@@ -180,6 +196,9 @@ export function useNotificationPreferences(
       writes.current += 1;
       const write = writes.current;
       const key = `${type}|${channel}`;
+      // a new attempt clears a shown save error, so a repeat failure changes
+      // the status region and is announced again
+      setFailure((current) => (current?.kind === "save" ? null : current));
       unsettled.current += 1;
       setPendingWrites((current) =>
         new Map(current).set(key, { type, channel, enabled, write }),

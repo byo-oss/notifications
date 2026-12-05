@@ -437,6 +437,106 @@ describe("NotificationPreferences", () => {
     expect(screen.getByRole("status").textContent).toBe("");
   });
 
+  it("announces a repeat save failure again", async () => {
+    const get = vi.fn().mockResolvedValue({ data: fixture(), error: null });
+    const set = vi.fn().mockRejectedValue(new Error("offline"));
+    render(
+      <NotificationPreferences
+        client={{
+          getNotificationPreferences: get,
+          setNotificationPreference: set,
+        }}
+      />,
+    );
+    const email = (await screen.findByRole("checkbox", {
+      name: "Comments: Email",
+    })) as HTMLInputElement;
+    const status = screen.getByRole("status");
+    fireEvent.click(email);
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+    await flush();
+    expect(status.textContent).toMatch(/Couldn’t save/);
+    // the retry clears the message, so the second failure changes the region
+    fireEvent.click(email);
+    expect(status.textContent).toBe("");
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(3));
+    await flush();
+    expect(status.textContent).toMatch(/Couldn’t save/);
+    expect(email.checked).toBe(true);
+  });
+
+  it("never lets a slow first load overwrite a newer focus load and a save", async () => {
+    let releaseFirst!: () => void;
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    const get = vi
+      .fn()
+      .mockImplementationOnce(async () => {
+        await firstGate;
+        return { data: fixture(), error: null }; // read before the click
+      })
+      .mockResolvedValue({ data: fixture(), error: null });
+    const set = vi.fn().mockResolvedValue({ data: {}, error: null });
+    render(
+      <NotificationPreferences
+        client={{
+          getNotificationPreferences: get,
+          setNotificationPreference: set,
+        }}
+      />,
+    );
+    returnToTab(); // the focus load lands first and renders the table
+    const email = (await screen.findByRole("checkbox", {
+      name: "Comments: Email",
+    })) as HTMLInputElement;
+    fireEvent.click(email);
+    await waitFor(() => expect(set).toHaveBeenCalledTimes(1));
+    await flush();
+    releaseFirst();
+    await flush();
+    expect(email.checked).toBe(false);
+  });
+
+  it("checks again after a save that the refetch was dropped for", async () => {
+    // the first save reports failure; a click lands while the check runs, so
+    // that check is dropped and has to run again once the new save settles
+    let releaseCheck!: () => void;
+    const checkGate = new Promise<void>((resolve) => {
+      releaseCheck = resolve;
+    });
+    const get = vi
+      .fn()
+      .mockResolvedValueOnce({ data: fixture(), error: null })
+      .mockImplementationOnce(async () => {
+        await checkGate;
+        return { data: fixture(), error: null };
+      })
+      .mockResolvedValue({ data: fixture(), error: null });
+    const set = vi
+      .fn()
+      .mockResolvedValueOnce({ data: null, error: { message: "timeout" } })
+      .mockResolvedValue({ data: {}, error: null });
+    render(
+      <NotificationPreferences
+        client={{
+          getNotificationPreferences: get,
+          setNotificationPreference: set,
+        }}
+      />,
+    );
+    const email = (await screen.findByRole("checkbox", {
+      name: "Comments: Email",
+    })) as HTMLInputElement;
+    fireEvent.click(email);
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+    fireEvent.click(box("Comments: In-app"));
+    await waitFor(() => expect(set).toHaveBeenCalledTimes(2));
+    await flush();
+    releaseCheck();
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(3));
+  });
+
   it("shows the load error when a focus refetch fails", async () => {
     const get = vi
       .fn()

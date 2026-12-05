@@ -129,6 +129,8 @@ export const setNotificationPreference = (options: ResolvedDeliveryOptions) =>
       if (!channelsFor(options, type).includes(channel)) {
         throw APIError.from("BAD_REQUEST", INBOX_ERROR_CODES.UNKNOWN_CHANNEL);
       }
+      // reset joins a caller's transaction; optOut writes on the base adapter so a
+      // concurrent duplicate can't abort that transaction (it re-reads instead)
       if (enabled) await resetPreference(adapter, tuple);
       else await optOut(ctx.context, tuple);
       return { type, channel, enabled };
