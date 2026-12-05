@@ -34,10 +34,13 @@ import {
   processDeliveries,
   unreadCount,
 } from "./routes";
-import { pushSchema, schema } from "./schema";
+import { preferenceSchema, pushSchema, schema } from "./schema";
 
-/** Every table, including the one `webPush` adds, so `schema` can rename it. */
-const fullSchema = { ...schema, ...pushSchema };
+/**
+ * Every table, including the ones `webPush` and `types` add, so `schema` can
+ * rename them.
+ */
+const fullSchema = { ...schema, ...pushSchema, ...preferenceSchema };
 
 export type InboxOptions<Channel extends string = string> = {
   /**
@@ -204,12 +207,29 @@ export const inbox = <Channel extends string = string>(
         }
       : undefined,
   };
-  // the pushSubscription table exists only with webPush; a rename for it is
-  // ignored otherwise, so the memory adapter and migrations never see it
-  const { pushSubscription: _pushRename, ...baseRename } = options.schema ?? {};
-  const mergedSchema = webPush
-    ? mergeSchema(fullSchema, options.schema)
-    : mergeSchema(schema, baseRename);
+  // the pushSubscription table exists only with webPush and
+  // notificationPreference only with types; a rename for a missing table is
+  // ignored, so the memory adapter and migrations never see it. mergeSchema
+  // writes renames into the object it's given, so each call gets a copy and
+  // one instance's rename can't leak into the next.
+  const {
+    pushSubscription: pushRename,
+    notificationPreference: preferenceRename,
+    ...baseRename
+  } = options.schema ?? {};
+  const mergedSchema = {
+    ...mergeSchema(structuredClone(schema), baseRename),
+    ...(webPush
+      ? mergeSchema(structuredClone(pushSchema), {
+          pushSubscription: pushRename,
+        })
+      : {}),
+    ...(opts.preferences
+      ? mergeSchema(structuredClone(preferenceSchema), {
+          notificationPreference: preferenceRename,
+        })
+      : {}),
+  };
   return {
     id: "inbox",
     schema: mergedSchema,
@@ -244,7 +264,12 @@ export const inbox = <Channel extends string = string>(
                 // (memory, MongoDB) would otherwise keep the rows forever
                 after: async (user) => {
                   try {
-                    await deleteUserRows(context, user.id, !!webPush);
+                    await deleteUserRows(
+                      context,
+                      user.id,
+                      !!webPush,
+                      opts.preferences,
+                    );
                   } catch (error) {
                     context.logger.error(
                       `[@byo-oss/notifications] cleanup after deleting user ${user.id} failed`,
@@ -293,10 +318,14 @@ export const inbox = <Channel extends string = string>(
 export {
   type AuthWithContext,
   deleteMemberData,
+  deleteNotificationPreferences,
   deleteOrganizationData,
   type ExportedDelivery,
   type ExportedNotification,
+  type ExportedNotificationPreference,
+  type ExportNotificationPreferencesDataOptions,
   type ExportNotificationsDataOptions,
+  exportNotificationPreferencesData,
   exportNotificationsData,
 } from "./data";
 export type {
