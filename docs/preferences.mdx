@@ -133,16 +133,17 @@ export function NotificationSettings() {
 }
 ```
 
-Changes show at once. If the server refuses one, the component undoes it and announces the error. Required rows and channels are disabled. When in-app is off for a type, its other channels are disabled with a note.
+Changes show at once. If the server refuses one, the box goes back to the last value the server confirmed and the component announces the error. Required rows and channels are disabled. When in-app is off for a type, its other channels are disabled with a note.
 
 | Prop | Meaning |
 |------|---------|
 | `client` | Your auth client, with the `inboxClient()` plugin. Required |
-| `labels` | Replaces any of the English strings. Keys: `title`, `loading`, `saveError`, `loadError`, `required`, `uncategorized`, `retiredGroup`, `reset`, `inAppOffNote`, `channel(channel)`, `typeLabel(type)` and `categoryLabel(category)`. Keys you leave out keep `defaultNotificationPreferencesLabels` |
+| `labels` | Replaces any of the English strings. Keys: `title`, `loading`, `saveError`, `loadError`, `required`, `uncategorized`, `retiredGroup`, `reset`, `inAppOffNote`, `channel(channel)`, `typeLabel(type)`, `categoryLabel(category)`, `descriptionLabel(type)`, `cellLabel(typeName, channelName)` (a checkbox's name), `resetLabel(typeName)` (the reset button's name) and `requiredNote(reason)`. A `resetLabel` override must keep the visible button text inside its accessible name (WCAG 2.5.3). Keys you leave out keep `defaultNotificationPreferencesLabels` |
 | `renderRow` | `(entry, defaultRow) => ReactNode`. Replaces a row. Return a `<tr>` |
 | `classNames` | `{ root, group, row, cell }` |
+| `className` | Extra classes for the root. Applies alongside `classNames.root` |
 
-To build your own page, use the hook. It returns `{ data, isLoading, error, set }`, and `set(type, channel, enabled)` never throws:
+To build your own page, use the hook. It returns `{ data, isLoading, error, errorKind, set }` (`errorKind` is `"load"`, `"save"` or `null`), and `set(type, channel, enabled)` never throws. It takes an optional second argument, `{ refreshOnFocus }` (default `true`), which refetches when the tab becomes visible again unless a save is in flight:
 
 ```tsx title="components/email-toggle.tsx"
 import { useNotificationPreferences } from "@byo-oss/notifications/react";
@@ -232,8 +233,8 @@ export const auth = betterAuth({
     }),
     entitlements({
       onEvent: entitlementsNotificationHandler({
-        auth: (): AuthWithContext => auth,
         notify: (input): Promise<unknown> => auth.api.notify(input),
+        recipients: { roles: ["owner"] },
       }),
     }),
   ],
@@ -242,6 +243,6 @@ export const auth = betterAuth({
 
 Each handler goes on the `onEvent` of the plugin that emits the events, not on `inbox({ onEvent })`, which only receives `notifications.*` events.
 
-Both `auth` and `notify` are closures, because the handler is built before `auth` exists.
+`supportNotificationHandler` takes `auth` and `notify`; `entitlementsNotificationHandler` takes `notify` and a required `recipients` (`{ roles: ["owner"] }` or a function), and no `auth`. They are closures, because the handler is built before `auth` exists.
 
 </Next>
