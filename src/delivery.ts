@@ -1,5 +1,10 @@
 import type { ByoEventHandler } from "@byo-oss/core";
-import type { AuthContext, DBTransactionAdapter, User, Where } from "better-auth";
+import type {
+  AuthContext,
+  DBTransactionAdapter,
+  User,
+  Where,
+} from "better-auth";
 import { findManyIn, IN_CHUNK } from "./adapter";
 import { deliveryFailed, emit } from "./events";
 import { isPermanent } from "./permanent";
@@ -271,7 +276,9 @@ export async function processDueDeliveries(
     try {
       await options.beforeSweep(context);
     } catch {
-      context.logger.error("[@byo-oss/notifications] sweep housekeeping failed");
+      context.logger.error(
+        "[@byo-oss/notifications] sweep housekeeping failed",
+      );
     }
   }
   // A worker that died mid-send leaves its row in "sending". Release it first

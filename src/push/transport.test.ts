@@ -29,7 +29,14 @@ describe("fetchTransport", () => {
   });
 
   it("returns a redirect's status instead of following it", async () => {
-    vi.stubGlobal("fetch", async () => new Response(null, { status: 307, headers: { location: "https://169.254.169.254/" } }));
+    vi.stubGlobal(
+      "fetch",
+      async () =>
+        new Response(null, {
+          status: 307,
+          headers: { location: "https://169.254.169.254/" },
+        }),
+    );
     const result = await fetchTransport({
       url: "https://fcm.googleapis.com/x",
       method: "POST",
@@ -40,7 +47,10 @@ describe("fetchTransport", () => {
   });
 
   it("returns only the status, whatever the push service says in its body", async () => {
-    vi.stubGlobal("fetch", async () => new Response("echo of the endpoint", { status: 410 }));
+    vi.stubGlobal(
+      "fetch",
+      async () => new Response("echo of the endpoint", { status: 410 }),
+    );
     const result = await fetchTransport({
       url: "https://fcm.googleapis.com/x",
       method: "POST",

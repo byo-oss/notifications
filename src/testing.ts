@@ -114,7 +114,9 @@ export function testChannel(
       for (const href of ["/inbox", "inbox", "https://elsewhere.test/x"]) {
         for (const appUrl of ["https://app.acme.test", undefined]) {
           await expect(
-            channel.deliver(deliveryContext({ notification: { href }, appUrl })),
+            channel.deliver(
+              deliveryContext({ notification: { href }, appUrl }),
+            ),
           ).resolves.not.toThrow();
         }
       }
@@ -137,9 +139,9 @@ export function testChannel(
       "marks a send that can never succeed as permanent",
       async () => {
         const channel = await options.permanentlyFailing!();
-        await expect(channel.deliver(deliveryContext())).rejects.toMatchObject(
-          { permanent: true },
-        );
+        await expect(channel.deliver(deliveryContext())).rejects.toMatchObject({
+          permanent: true,
+        });
       },
     );
   });
@@ -203,7 +205,8 @@ export function fakePushTransport(
       authorization: request.headers.Authorization ?? "",
     });
     const respond = options.respond ?? 201;
-    const status = typeof respond === "number" ? respond : await respond(request);
+    const status =
+      typeof respond === "number" ? respond : await respond(request);
     return { status };
   };
   return Object.assign(transport, {

@@ -11,7 +11,8 @@ export const DEFAULT_PUSH_HOSTS: readonly string[] = [
   "*.notify.windows.com",
 ];
 
-const HOST_PATTERN = /^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
+const HOST_PATTERN =
+  /^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
 
 /** An endpoint longer than this is refused. Real ones are a few hundred characters. */
 export const MAX_ENDPOINT_LENGTH = 2048;
@@ -29,7 +30,8 @@ export function validateAllowedHosts(hosts: readonly string[]): string | null {
 
 const hostMatches = (hostname: string, pattern: string) =>
   pattern.startsWith("*.")
-    ? hostname.length > pattern.length - 1 && hostname.endsWith(pattern.slice(1))
+    ? hostname.length > pattern.length - 1 &&
+      hostname.endsWith(pattern.slice(1))
     : hostname === pattern;
 
 /**

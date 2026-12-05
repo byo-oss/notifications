@@ -2,7 +2,7 @@ import type { DeliveryContext, InboxChannel } from "./delivery";
 import { type RenderedEmail, renderEmail } from "./email";
 import { PermanentDeliveryError } from "./permanent";
 
-export { notificationUrl, renderEmail, type RenderedEmail } from "./email";
+export { notificationUrl, type RenderedEmail, renderEmail } from "./email";
 
 /** The part of `WrapsEmail` this channel uses, so tests can pass a fake. */
 export type WrapsEmailSender = {

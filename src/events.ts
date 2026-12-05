@@ -10,7 +10,10 @@ export const NOTIFICATIONS_EVENT_TYPES = [
 
 export type NotificationsEventType = (typeof NOTIFICATIONS_EVENT_TYPES)[number];
 
-type Base = Omit<ByoEvent, "type" | "subject" | "data" | "actorId" | "userId"> & {
+type Base = Omit<
+  ByoEvent,
+  "type" | "subject" | "data" | "actorId" | "userId"
+> & {
   /** Always `null`: `notify` is server-only and has no caller identity. */
   actorId: null;
   /** The recipient. */
@@ -57,7 +60,10 @@ export const notificationCreated = (
     : {}),
   subject: { type: "notification", id: notification.id },
   // no title, body, href or data: href can carry tokens, data is the app's
-  data: { notificationId: notification.id, notificationType: notification.type },
+  data: {
+    notificationId: notification.id,
+    notificationType: notification.type,
+  },
 });
 
 export const deliveryFailed = (
@@ -131,7 +137,10 @@ export async function emit(
   };
   try {
     if (writeAdapter === context.adapter) await run();
-    else await queueAfterTransactionHook(run, { onError: async (error) => report(error) });
+    else
+      await queueAfterTransactionHook(run, {
+        onError: async (error) => report(error),
+      });
   } catch (error) {
     report(error);
   }

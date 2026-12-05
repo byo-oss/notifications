@@ -6,9 +6,9 @@ export {
   type InboxLabels,
 } from "./labels";
 export {
-  useInbox,
   type InboxFetchClient,
   type InboxNotification,
   type UseInboxOptions,
+  useInbox,
 } from "./use-inbox";
 export { type UseSeenOnViewOptions, useSeenOnView } from "./use-seen-on-view";

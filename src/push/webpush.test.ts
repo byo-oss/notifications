@@ -5,16 +5,16 @@ import { inboxClient } from "../client";
 import { exportNotificationsData } from "../data";
 import {
   generateVapidKeys,
-  inbox,
   type InboxOptions,
+  inbox,
   type WebPushOptions,
 } from "../index";
 import type { NotificationDelivery, PushSubscriptionRow } from "../schema";
 import { createTestAuth, signUpUser } from "../test-utils";
 import {
+  type FakePushTransport,
   fakePushSubscription,
   fakePushTransport,
-  type FakePushTransport,
 } from "../testing";
 
 beforeEach(() => {
@@ -52,7 +52,8 @@ async function setup(
     {
       logger: {
         level: "debug",
-        log: (level, message, ...args) => void logs.push({ level, message, args }),
+        log: (level, message, ...args) =>
+          void logs.push({ level, message, args }),
       },
     },
   );
@@ -68,9 +69,14 @@ async function setup(
       model: "notificationDelivery",
       limit: 1000,
     });
-  const subscribe = async (device?: Awaited<ReturnType<typeof fakePushSubscription>>) => {
+  const subscribe = async (
+    device?: Awaited<ReturnType<typeof fakePushSubscription>>,
+  ) => {
     const sub = device ?? (await fakePushSubscription());
-    await auth.api.subscribeWebPush({ headers: alice.headers, body: sub.toJSON() });
+    await auth.api.subscribeWebPush({
+      headers: alice.headers,
+      body: sub.toJSON(),
+    });
     return sub;
   };
   const notify = (extra: Record<string, unknown> = {}) =>
@@ -83,11 +89,23 @@ async function setup(
         ...extra,
       },
     });
-  return { auth, alice, context, rows, deliveries, subscribe, notify, transport, logs };
+  return {
+    auth,
+    alice,
+    context,
+    rows,
+    deliveries,
+    subscribe,
+    notify,
+    transport,
+    logs,
+  };
 }
 
 const everythingLogged = (logs: Logged[]) =>
-  JSON.stringify(logs, (_k, v) => (v instanceof Error ? `${v.name}: ${v.message}\n${v.stack}` : v));
+  JSON.stringify(logs, (_k, v) =>
+    v instanceof Error ? `${v.name}: ${v.message}\n${v.stack}` : v,
+  );
 
 describe("subscribe, status, unsubscribe", () => {
   it("saves a subscription with the current key and nothing else", async () => {
@@ -103,9 +121,16 @@ describe("subscribe, status, unsubscribe", () => {
     expect(row!.keyId).toMatch(/^[A-Za-z0-9_-]{22}$/);
     expect(row!.createdAt).toBeInstanceOf(Date);
     expect(row!.lastUsedAt).toBeInstanceOf(Date);
-    expect(Object.keys(row!).sort()).toEqual(
-      ["auth", "createdAt", "endpoint", "id", "keyId", "lastUsedAt", "p256dh", "userId"],
-    );
+    expect(Object.keys(row!).sort()).toEqual([
+      "auth",
+      "createdAt",
+      "endpoint",
+      "id",
+      "keyId",
+      "lastUsedAt",
+      "p256dh",
+      "userId",
+    ]);
   });
 
   it("drops extra body fields such as expirationTime and a spoofed userId", async () => {
@@ -113,7 +138,12 @@ describe("subscribe, status, unsubscribe", () => {
     const sub = await fakePushSubscription();
     await auth.api.subscribeWebPush({
       headers: alice.headers,
-      body: { ...sub.toJSON(), expirationTime: null, userId: "someone-else", keyId: "forged" } as never,
+      body: {
+        ...sub.toJSON(),
+        expirationTime: null,
+        userId: "someone-else",
+        keyId: "forged",
+      } as never,
     });
     const [row] = await rows();
     expect(row!.userId).toBe(alice.user.id);
@@ -122,7 +152,10 @@ describe("subscribe, status, unsubscribe", () => {
 
   it("reports the public key, whether the user is subscribed and whether an endpoint is", async () => {
     const { auth, alice, subscribe } = await setup();
-    const before = await auth.api.webPushStatus({ headers: alice.headers, body: {} });
+    const before = await auth.api.webPushStatus({
+      headers: alice.headers,
+      body: {},
+    });
     expect(before).toEqual({
       vapidPublicKey: vapid.publicKey,
       subscribed: false,
@@ -131,10 +164,16 @@ describe("subscribe, status, unsubscribe", () => {
     const sub = await subscribe();
     const other = await fakePushSubscription();
     expect(
-      await auth.api.webPushStatus({ headers: alice.headers, body: { endpoint: sub.endpoint } }),
+      await auth.api.webPushStatus({
+        headers: alice.headers,
+        body: { endpoint: sub.endpoint },
+      }),
     ).toMatchObject({ subscribed: true, endpointRegistered: true });
     expect(
-      await auth.api.webPushStatus({ headers: alice.headers, body: { endpoint: other.endpoint } }),
+      await auth.api.webPushStatus({
+        headers: alice.headers,
+        body: { endpoint: other.endpoint },
+      }),
     ).toMatchObject({ subscribed: true, endpointRegistered: false });
   });
 
@@ -144,12 +183,18 @@ describe("subscribe, status, unsubscribe", () => {
     const bob = await signUpUser(auth, "bob@example.com");
 
     expect(
-      await auth.api.unsubscribeWebPush({ headers: bob.headers, body: { endpoint: sub.endpoint } }),
+      await auth.api.unsubscribeWebPush({
+        headers: bob.headers,
+        body: { endpoint: sub.endpoint },
+      }),
     ).toEqual({ removed: 0 });
     expect(await rows()).toHaveLength(1);
 
     expect(
-      await auth.api.unsubscribeWebPush({ headers: alice.headers, body: { endpoint: sub.endpoint } }),
+      await auth.api.unsubscribeWebPush({
+        headers: alice.headers,
+        body: { endpoint: sub.endpoint },
+      }),
     ).toEqual({ removed: 1 });
     expect(await rows()).toHaveLength(0);
   });
@@ -158,7 +203,10 @@ describe("subscribe, status, unsubscribe", () => {
     const { subscribe, rows, auth, alice } = await setup();
     const sub = await subscribe();
     const renewed = await fakePushSubscription({ endpoint: sub.endpoint });
-    await auth.api.subscribeWebPush({ headers: alice.headers, body: renewed.toJSON() });
+    await auth.api.subscribeWebPush({
+      headers: alice.headers,
+      body: renewed.toJSON(),
+    });
     const all = await rows();
     expect(all).toHaveLength(1);
     expect(all[0]!.p256dh).toBe(renewed.keys.p256dh);
@@ -168,7 +216,10 @@ describe("subscribe, status, unsubscribe", () => {
     const { auth, subscribe, rows } = await setup();
     const sub = await subscribe();
     const bob = await signUpUser(auth, "bob@example.com");
-    await auth.api.subscribeWebPush({ headers: bob.headers, body: sub.toJSON() });
+    await auth.api.subscribeWebPush({
+      headers: bob.headers,
+      body: sub.toJSON(),
+    });
     const all = await rows();
     expect(all).toHaveLength(1);
     expect(all[0]!.userId).toBe(bob.user.id);
@@ -220,28 +271,42 @@ describe("subscribe refuses what could be abused", () => {
     ["a non-default port", "https://fcm.googleapis.com:8443/x"],
     ["not a URL", "javascript:alert(1)"],
   ];
-  it.each(cases)("refuses %s with a 400 that doesn't echo the endpoint", async (_name, endpoint) => {
-    const { auth, alice, rows, logs } = await setup();
-    const sub = await fakePushSubscription();
-    const response = await auth.handler(
-      new Request("http://localhost:3000/api/auth/inbox/push/subscribe", {
-        method: "POST",
-        headers: { "content-type": "application/json", cookie: alice.headers.get("cookie")!, origin: "http://localhost:3000" },
-        body: JSON.stringify({ endpoint, keys: sub.keys }),
-      }),
-    );
-    expect(response.status).toBe(400);
-    const text = await response.text();
-    expect(text).toContain("PUSH_ENDPOINT_NOT_ALLOWED");
-    expect(text).not.toContain(endpoint);
-    expect(await rows()).toHaveLength(0);
-    expect(everythingLogged(logs)).not.toContain(endpoint);
-  });
+  it.each(cases)(
+    "refuses %s with a 400 that doesn't echo the endpoint",
+    async (_name, endpoint) => {
+      const { auth, alice, rows, logs } = await setup();
+      const sub = await fakePushSubscription();
+      const response = await auth.handler(
+        new Request("http://localhost:3000/api/auth/inbox/push/subscribe", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            cookie: alice.headers.get("cookie")!,
+            origin: "http://localhost:3000",
+          },
+          body: JSON.stringify({ endpoint, keys: sub.keys }),
+        }),
+      );
+      expect(response.status).toBe(400);
+      const text = await response.text();
+      expect(text).toContain("PUSH_ENDPOINT_NOT_ALLOWED");
+      expect(text).not.toContain(endpoint);
+      expect(await rows()).toHaveLength(0);
+      expect(everythingLogged(logs)).not.toContain(endpoint);
+    },
+  );
 
   it("accepts a host once allowedHosts lists it, and no longer the defaults", async () => {
-    const { auth, alice, rows } = await setup({ webPush: { allowedHosts: ["push.example.test"] } });
-    const own = await fakePushSubscription({ endpoint: "https://push.example.test/abc" });
-    await auth.api.subscribeWebPush({ headers: alice.headers, body: own.toJSON() });
+    const { auth, alice, rows } = await setup({
+      webPush: { allowedHosts: ["push.example.test"] },
+    });
+    const own = await fakePushSubscription({
+      endpoint: "https://push.example.test/abc",
+    });
+    await auth.api.subscribeWebPush({
+      headers: alice.headers,
+      body: own.toJSON(),
+    });
     expect(await rows()).toHaveLength(1);
     const fcm = await fakePushSubscription();
     await expect(
@@ -262,7 +327,10 @@ describe("subscribe refuses what could be abused", () => {
     ];
     for (const keys of bad) {
       await expect(
-        auth.api.subscribeWebPush({ headers: alice.headers, body: { endpoint: sub.endpoint, keys } }),
+        auth.api.subscribeWebPush({
+          headers: alice.headers,
+          body: { endpoint: sub.endpoint, keys },
+        }),
       ).rejects.toMatchObject({ status: "BAD_REQUEST" });
     }
     expect(await rows()).toHaveLength(0);
@@ -322,7 +390,9 @@ describe("push through notify and the sweep", () => {
 
   it("retries when the push service is down and keeps the subscription", async () => {
     const transport = fakePushTransport({ respond: 503 });
-    const { subscribe, notify, auth, deliveries, rows, logs } = await setup({ transport });
+    const { subscribe, notify, auth, deliveries, rows, logs } = await setup({
+      transport,
+    });
     const sub = await subscribe();
     await notify();
     const result = await auth.api.processDeliveries({});
@@ -334,17 +404,28 @@ describe("push through notify and the sweep", () => {
     );
     expect(await rows()).toHaveLength(1);
     // the sweep logs the failure; the endpoint is not in it
-    expect(logs.some((l) => l.level === "error" && l.message.includes("push delivery"))).toBe(true);
-    expect(everythingLogged(logs)).not.toContain(new URL(sub.endpoint).pathname);
+    expect(
+      logs.some(
+        (l) => l.level === "error" && l.message.includes("push delivery"),
+      ),
+    ).toBe(true);
+    expect(everythingLogged(logs)).not.toContain(
+      new URL(sub.endpoint).pathname,
+    );
     expect(everythingLogged(logs)).not.toContain(sub.keys.auth);
   });
 
   it("deletes the row on 410 and still marks the delivery sent", async () => {
     const transport = fakePushTransport({ respond: 410 });
-    const { subscribe, notify, auth, deliveries, rows } = await setup({ transport });
+    const { subscribe, notify, auth, deliveries, rows } = await setup({
+      transport,
+    });
     await subscribe();
     await notify();
-    expect(await auth.api.processDeliveries({})).toMatchObject({ sent: 1, failed: 0 });
+    expect(await auth.api.processDeliveries({})).toMatchObject({
+      sent: 1,
+      failed: 0,
+    });
     expect(await rows()).toHaveLength(0);
     expect((await deliveries())[0]!.status).toBe("sent");
   });
@@ -362,7 +443,9 @@ describe("push through notify and the sweep", () => {
     expect(await rows()).toHaveLength(0);
     const [delivery] = await deliveries();
     expect(delivery).toMatchObject({ status: "failed" });
-    expect(delivery!.detail).toBe("web push refused by 1 of 1 subscriptions (403)");
+    expect(delivery!.detail).toBe(
+      "web push refused by 1 of 1 subscriptions (403)",
+    );
     const seen = JSON.stringify([delivery, events, everythingLogged(logs)]);
     expect(seen).not.toContain(new URL(sub.endpoint).pathname);
     expect(seen).not.toContain(sub.keys.p256dh);
@@ -388,7 +471,9 @@ describe("push through notify and the sweep", () => {
       429,
       400,
       () => {
-        throw new Error(`socket hang up ${sub.endpoint}`, { cause: new Error(sub.endpoint) });
+        throw new Error(`socket hang up ${sub.endpoint}`, {
+          cause: new Error(sub.endpoint),
+        });
       },
     ] as const) {
       const transport = fakePushTransport({ respond });
@@ -401,7 +486,8 @@ describe("push through notify and the sweep", () => {
       await auth.api.processDeliveries({});
       const seen = JSON.stringify([everythingLogged(logs), await deliveries()]);
       expect(seen).toContain("web push"); // the failure was logged, so the check below means something
-      for (const secret of secrets(title, body)) expect(seen).not.toContain(secret);
+      for (const secret of secrets(title, body))
+        expect(seen).not.toContain(secret);
     }
   });
 
@@ -462,19 +548,30 @@ describe("user data", () => {
     await auth.api.processDeliveries({});
     const exported = JSON.stringify(await exportNotificationsData(auth));
     expect(exported).toContain("Briefing ready");
-    for (const secret of [sub.endpoint, sub.keys.p256dh, sub.keys.auth, "p256dh", "endpoint", "pushSubscription"]) {
+    for (const secret of [
+      sub.endpoint,
+      sub.keys.p256dh,
+      sub.keys.auth,
+      "p256dh",
+      "endpoint",
+      "pushSubscription",
+    ]) {
       expect(exported).not.toContain(secret);
     }
   });
 });
 
 describe("the client", () => {
-  const clientFor = (auth: Awaited<ReturnType<typeof setup>>["auth"], headers: Headers) =>
+  const clientFor = (
+    auth: Awaited<ReturnType<typeof setup>>["auth"],
+    headers: Headers,
+  ) =>
     createAuthClient({
       baseURL: "http://localhost:3000",
       plugins: [inboxClient()],
       fetchOptions: {
-        customFetchImpl: (input, init) => auth.handler(new Request(input, init)),
+        customFetchImpl: (input, init) =>
+          auth.handler(new Request(input, init)),
         headers,
       },
     });
@@ -492,7 +589,10 @@ describe("the client", () => {
     });
 
     // a real PushSubscription has endpoint and toJSON(); either shape works
-    const saved = await client.subscribeWebPush({ endpoint: sub.endpoint, toJSON: sub.toJSON } as never);
+    const saved = await client.subscribeWebPush({
+      endpoint: sub.endpoint,
+      toJSON: sub.toJSON,
+    } as never);
     expect(saved.error).toBeNull();
     expect(saved.data).toEqual({ subscribed: true });
     expect(await rows()).toHaveLength(1);
@@ -502,7 +602,9 @@ describe("the client", () => {
       endpointRegistered: true,
     });
 
-    expect((await client.unsubscribeWebPush(sub.toJSON())).data).toEqual({ removed: 1 });
+    expect((await client.unsubscribeWebPush(sub.toJSON())).data).toEqual({
+      removed: 1,
+    });
     expect(await rows()).toHaveLength(0);
   });
 
@@ -526,8 +628,10 @@ describe("the client", () => {
 });
 
 describe("configuration", () => {
-  const make = (webPush: Partial<WebPushOptions> | undefined, extra: InboxOptions = {}) =>
-    inbox({ webPush: webPush as WebPushOptions, ...extra });
+  const make = (
+    webPush: Partial<WebPushOptions> | undefined,
+    extra: InboxOptions = {},
+  ) => inbox({ webPush: webPush as WebPushOptions, ...extra });
 
   it("fails at boot for a bad VAPID key, subject, ttl, urgency or host list, without printing a key", async () => {
     const good = { subject: SUBJECT, ...(await generateVapidKeys()) };
@@ -548,7 +652,9 @@ describe("configuration", () => {
       } catch (error) {
         message = (error as Error).message;
       }
-      expect(message, JSON.stringify(Object.keys(webPush))).toMatch(/^\[@byo-oss\/notifications\] /);
+      expect(message, JSON.stringify(Object.keys(webPush))).toMatch(
+        /^\[@byo-oss\/notifications\] /,
+      );
       expect(message).not.toContain(good.privateKey);
       expect(message).not.toContain(good.publicKey);
     }
@@ -558,9 +664,9 @@ describe("configuration", () => {
     expect(() =>
       make({ vapid }, { channels: { push: { deliver: async () => {} } } }),
     ).toThrow(/channels\.push is reserved/);
-    expect(() =>
-      inbox({ routes: { "a.b": [{ channel: "push" }] } }),
-    ).toThrow(/needs the webPush option/);
+    expect(() => inbox({ routes: { "a.b": [{ channel: "push" }] } })).toThrow(
+      /needs the webPush option/,
+    );
     // without webPush a custom channel named push still works, as before
     expect(() =>
       inbox({
@@ -571,22 +677,34 @@ describe("configuration", () => {
   });
 
   it("adds the table, with every reference cascading, only with webPush", () => {
-    const withPush = getAuthTables({ plugins: [inbox({ webPush: { vapid } })] });
-    expect(Object.keys(withPush.pushSubscription!.fields).sort()).toEqual(
-      ["auth", "createdAt", "endpoint", "keyId", "lastUsedAt", "p256dh", "userId"],
-    );
+    const withPush = getAuthTables({
+      plugins: [inbox({ webPush: { vapid } })],
+    });
+    expect(Object.keys(withPush.pushSubscription!.fields).sort()).toEqual([
+      "auth",
+      "createdAt",
+      "endpoint",
+      "keyId",
+      "lastUsedAt",
+      "p256dh",
+      "userId",
+    ]);
     expect(withPush.pushSubscription!.fields.userId!.references).toEqual({
       model: "user",
       field: "id",
       onDelete: "cascade",
     });
     expect(withPush.pushSubscription!.fields.endpoint!.unique).toBe(true);
-    expect(getAuthTables({ plugins: [inbox()] }).pushSubscription).toBeUndefined();
+    expect(
+      getAuthTables({ plugins: [inbox()] }).pushSubscription,
+    ).toBeUndefined();
   });
 
   it("renames the table with the schema option, and ignores that rename without webPush", () => {
     const schema = { pushSubscription: { modelName: "web_push_device" } };
-    const renamed = getAuthTables({ plugins: [inbox({ webPush: { vapid }, schema })] });
+    const renamed = getAuthTables({
+      plugins: [inbox({ webPush: { vapid }, schema })],
+    });
     expect(renamed.pushSubscription!.modelName).toBe("web_push_device");
     const without = getAuthTables({ plugins: [inbox({ schema })] });
     expect(without.pushSubscription).toBeUndefined();
@@ -595,6 +713,8 @@ describe("configuration", () => {
 
   it("accepts a key pair from generateVapidKeys", async () => {
     const keys = await generateVapidKeys();
-    expect(() => inbox({ webPush: { vapid: { subject: SUBJECT, ...keys } } })).not.toThrow();
+    expect(() =>
+      inbox({ webPush: { vapid: { subject: SUBJECT, ...keys } } }),
+    ).not.toThrow();
   });
 });

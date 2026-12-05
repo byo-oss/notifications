@@ -14,7 +14,9 @@ export function notificationUrl({ notification, appUrl }: DeliveryContext) {
   const { href } = notification;
   if (!href) return appUrl;
   if (/^https?:\/\//i.test(href)) return href;
-  return appUrl ? `${appUrl}${href.startsWith("/") ? "" : "/"}${href}` : undefined;
+  return appUrl
+    ? `${appUrl}${href.startsWith("/") ? "" : "/"}${href}`
+    : undefined;
 }
 
 /** The default email: title as subject and heading, body, and a View button. */

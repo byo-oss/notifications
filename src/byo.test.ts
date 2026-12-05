@@ -12,7 +12,7 @@ import { type BetterAuthOptions, betterAuth } from "better-auth";
 import { organization } from "better-auth/plugins";
 import { describe, expect, it, vi } from "vitest";
 import type { DeliveryContext, InboxChannel } from "./delivery";
-import { inbox, type InboxOptions } from "./index";
+import { type InboxOptions, inbox } from "./index";
 import type { Notification, NotificationDelivery } from "./schema";
 import { signUpUser } from "./test-utils";
 
@@ -155,7 +155,10 @@ describe("byo hooks", () => {
     expect(swept.hasMore).toBe(false);
     expect(email.sent).toHaveLength(3);
 
-    expect(await counts(auth, org.id)).toMatchObject({ org: 2, orgDeliveries: 2 });
+    expect(await counts(auth, org.id)).toMatchObject({
+      org: 2,
+      orgDeliveries: 2,
+    });
     await deleteMemberData(auth, {
       userId: member.user.id,
       organizationId: org.id,

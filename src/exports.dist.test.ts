@@ -115,7 +115,12 @@ describe("the scanner", () => {
        const e = 'import x from "@wraps.dev/email"';`,
     ).map((r) => `${r.kind}:${r.specifier}`);
     expect(refs.sort()).toEqual(
-      ["static:kept-a", "static:kept-b", "static:kept-c", "dynamic:kept-d"].sort(),
+      [
+        "static:kept-a",
+        "static:kept-b",
+        "static:kept-c",
+        "dynamic:kept-d",
+      ].sort(),
     );
   });
 });
@@ -177,15 +182,12 @@ describe("the channel entries stay free of the plugin's runtime", () => {
 
 describe("web push uses WebCrypto only", () => {
   const NODE_CRYPTO = ["node:crypto", "crypto", "web-push"] as const;
-  it.each([
-    "index.js",
-    "index.cjs",
-    "client.js",
-    "client.cjs",
-    "testing.js",
-  ])("%s reaches no node:crypto and no web-push package", (entry) => {
-    expect(reaches(entry, NODE_CRYPTO)).toEqual([]);
-  });
+  it.each(["index.js", "index.cjs", "client.js", "client.cjs", "testing.js"])(
+    "%s reaches no node:crypto and no web-push package",
+    (entry) => {
+      expect(reaches(entry, NODE_CRYPTO)).toEqual([]);
+    },
+  );
 
   it.each(["index.js", "index.cjs", "client.js", "client.cjs"])(
     "%s never touches the browser's navigator",

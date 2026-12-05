@@ -20,8 +20,7 @@ export type WebPushSubscriptionLike =
     };
 
 function subscriptionBody(subscription: WebPushSubscriptionLike) {
-  const json =
-    "toJSON" in subscription ? subscription.toJSON() : subscription;
+  const json = "toJSON" in subscription ? subscription.toJSON() : subscription;
   return {
     endpoint: json.endpoint ?? "",
     keys: { p256dh: json.keys?.p256dh ?? "", auth: json.keys?.auth ?? "" },

@@ -11,7 +11,12 @@ describe("inbox() without webPush", () => {
     const own = Object.fromEntries(
       Object.entries(tables)
         .filter(([model]) =>
-          ["notification", "notificationDelivery", "inboxPresence", "pushSubscription"].includes(model),
+          [
+            "notification",
+            "notificationDelivery",
+            "inboxPresence",
+            "pushSubscription",
+          ].includes(model),
         )
         .map(([model, table]) => [
           model,
@@ -200,7 +205,9 @@ describe("inbox() without webPush", () => {
         key,
         {
           path: (endpoint as { path?: string }).path ?? null,
-          method: (endpoint as { options?: { method?: string } }).options?.method ?? null,
+          method:
+            (endpoint as { options?: { method?: string } }).options?.method ??
+            null,
         },
       ]),
     );
@@ -240,7 +247,11 @@ describe("inbox() without webPush", () => {
 
   it("adds the same auth.api keys and no push route", async () => {
     const auth = createTestAuth();
-    expect(Object.keys(auth.api).filter((key) => /notif|inbox|push|unread|mark|deliver/i.test(key)).sort()).toMatchInlineSnapshot(`
+    expect(
+      Object.keys(auth.api)
+        .filter((key) => /notif|inbox|push|unread|mark|deliver/i.test(key))
+        .sort(),
+    ).toMatchInlineSnapshot(`
       [
         "listNotifications",
         "markAllRead",
@@ -252,7 +263,9 @@ describe("inbox() without webPush", () => {
       ]
     `);
     const response = await auth.handler(
-      new Request("http://localhost:3000/api/auth/inbox/push/status", { method: "POST" }),
+      new Request("http://localhost:3000/api/auth/inbox/push/status", {
+        method: "POST",
+      }),
     );
     expect(response.status).toBe(404);
   });

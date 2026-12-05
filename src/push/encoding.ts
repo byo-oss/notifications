@@ -7,7 +7,10 @@ export const utf8 = (text: string) => new TextEncoder().encode(text);
 export function toBase64Url(bytes: Uint8Array): string {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return btoa(binary)
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
 }
 
 const BASE64URL = /^[A-Za-z0-9_-]*={0,2}$/;

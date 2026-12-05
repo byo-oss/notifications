@@ -172,7 +172,12 @@ export type Notification = {
   createdAt: Date;
 };
 
-export type DeliveryStatus = "pending" | "sending" | "sent" | "skipped" | "failed";
+export type DeliveryStatus =
+  | "pending"
+  | "sending"
+  | "sent"
+  | "skipped"
+  | "failed";
 
 export type NotificationDelivery = {
   id: string;

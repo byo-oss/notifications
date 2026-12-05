@@ -121,7 +121,9 @@ describe("InboxButton", () => {
 
   it("marks an unread row seen once it is on screen in the open panel, and only once", async () => {
     const io = installFakeIntersectionObserver();
-    const markSeen = vi.fn().mockResolvedValue({ data: { count: 1 }, error: null });
+    const markSeen = vi
+      .fn()
+      .mockResolvedValue({ data: { count: 1 }, error: null });
     const base = makeMockClient([
       {
         id: "n1",
@@ -158,9 +160,12 @@ describe("InboxButton", () => {
     expect(markSeen).not.toHaveBeenCalled();
 
     io.show([unseen, read]);
-    await waitFor(() => expect(markSeen).toHaveBeenCalledWith({ ids: ["n1"] }), {
-      timeout: 2000,
-    });
+    await waitFor(
+      () => expect(markSeen).toHaveBeenCalledWith({ ids: ["n1"] }),
+      {
+        timeout: 2000,
+      },
+    );
 
     fireEvent.click(bell);
     fireEvent.click(bell);

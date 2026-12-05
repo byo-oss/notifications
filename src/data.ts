@@ -339,8 +339,7 @@ export async function exportNotificationsData(
   // last one returned
   const rows = fresh.slice(0, limit);
   rows.sort(
-    (a, b) =>
-      timeOf(a) - timeOf(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    (a, b) => timeOf(a) - timeOf(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
   );
 
   const [users, deliveries] = await Promise.all([

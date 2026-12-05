@@ -2,8 +2,7 @@ import { defineErrorCodes } from "better-auth";
 
 export const INBOX_ERROR_CODES = defineErrorCodes({
   NOTIFICATION_NOT_FOUND: "Notification not found",
-  USER_OR_ORGANIZATION_REQUIRED:
-    "Provide userId, organizationId, or both",
+  USER_OR_ORGANIZATION_REQUIRED: "Provide userId, organizationId, or both",
   FAN_OUT_OPTIONS_WITHOUT_USER:
     "roles and excludeUserIds only apply to organization fan-out; omit them when sending to a userId",
   ORGANIZATION_PLUGIN_REQUIRED:

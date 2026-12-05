@@ -13,9 +13,13 @@ describe("checkEndpoint", () => {
   it("accepts the endpoints the major browsers hand out", () => {
     expect(ok("https://fcm.googleapis.com/fcm/send/abc:APA91b")).toBe(true);
     expect(ok("https://fcm.googleapis.com/wp/abc")).toBe(true);
-    expect(ok("https://updates.push.services.mozilla.com/wpush/v2/gAAAA")).toBe(true);
+    expect(ok("https://updates.push.services.mozilla.com/wpush/v2/gAAAA")).toBe(
+      true,
+    );
     expect(ok("https://web.push.apple.com/QGxmN")).toBe(true);
-    expect(ok("https://wns2-par02p.notify.windows.com/w/?token=BQYAAA")).toBe(true);
+    expect(ok("https://wns2-par02p.notify.windows.com/w/?token=BQYAAA")).toBe(
+      true,
+    );
   });
 
   it("refuses anything that is not https", () => {
@@ -54,7 +58,10 @@ describe("checkEndpoint", () => {
 
   it("reads a backslash the way fetch does, so the host it checks is the host it calls", () => {
     // WHATWG treats \\ as / in https URLs: this is fcm.googleapis.com, path /@evil.test/
-    const url = checkEndpoint("https://fcm.googleapis.com\\@evil.test/", DEFAULT_PUSH_HOSTS);
+    const url = checkEndpoint(
+      "https://fcm.googleapis.com\\@evil.test/",
+      DEFAULT_PUSH_HOSTS,
+    );
     expect(url?.hostname).toBe("fcm.googleapis.com");
     expect(url?.href).toBe("https://fcm.googleapis.com/@evil.test/");
     expect(ok("https://evil.test\\@fcm.googleapis.com/")).toBe(false);
@@ -66,7 +73,9 @@ describe("checkEndpoint", () => {
     expect(ok("https://fcm.googleapis.com:8443/x")).toBe(false);
     expect(ok("https://fcm.googleapis.com:443/x")).toBe(true); // the default port
     expect(ok("https://fcm.googleapis.com./x")).toBe(false);
-    expect(ok(`https://fcm.googleapis.com/${"a".repeat(MAX_ENDPOINT_LENGTH)}`)).toBe(false);
+    expect(
+      ok(`https://fcm.googleapis.com/${"a".repeat(MAX_ENDPOINT_LENGTH)}`),
+    ).toBe(false);
     expect(ok("not a url")).toBe(false);
     expect(ok("")).toBe(false);
     expect(checkEndpoint(undefined, DEFAULT_PUSH_HOSTS)).toBeNull();
@@ -91,7 +100,17 @@ describe("validateAllowedHosts", () => {
     expect(validateAllowedHosts(DEFAULT_PUSH_HOSTS)).toBeNull();
   });
   it("rejects an empty list, a bare wildcard, uppercase, schemes, paths and single labels", () => {
-    for (const bad of [[], ["*"], ["*.com"], ["FCM.googleapis.com"], ["https://fcm.googleapis.com"], ["fcm.googleapis.com/x"], ["localhost"], [" fcm.googleapis.com"], ["*.*.example.test"]]) {
+    for (const bad of [
+      [],
+      ["*"],
+      ["*.com"],
+      ["FCM.googleapis.com"],
+      ["https://fcm.googleapis.com"],
+      ["fcm.googleapis.com/x"],
+      ["localhost"],
+      [" fcm.googleapis.com"],
+      ["*.*.example.test"],
+    ]) {
       expect(validateAllowedHosts(bad), JSON.stringify(bad)).not.toBeNull();
     }
   });

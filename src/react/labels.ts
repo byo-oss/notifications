@@ -44,4 +44,5 @@ export const defaultInboxLabels: InboxLabels = {
 
 export const resolveLabels = (
   labels: Partial<InboxLabels> | undefined,
-): InboxLabels => (labels ? { ...defaultInboxLabels, ...labels } : defaultInboxLabels);
+): InboxLabels =>
+  labels ? { ...defaultInboxLabels, ...labels } : defaultInboxLabels;

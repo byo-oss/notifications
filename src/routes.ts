@@ -1,5 +1,9 @@
 import { type AuthContext, getCurrentAdapter, type Where } from "better-auth";
-import { APIError, createAuthEndpoint, sessionMiddleware } from "better-auth/api";
+import {
+  APIError,
+  createAuthEndpoint,
+  sessionMiddleware,
+} from "better-auth/api";
 import * as z from "zod";
 import { chunk } from "./adapter";
 import {
@@ -197,7 +201,10 @@ async function heartbeat(
   try {
     await touchPresence(context, context.session.user.id);
   } catch (error) {
-    context.logger.error("[@byo-oss/notifications] failed to record presence", error);
+    context.logger.error(
+      "[@byo-oss/notifications] failed to record presence",
+      error,
+    );
   }
 }
 
@@ -219,8 +226,12 @@ export const listNotifications = () =>
       use: [sessionMiddleware],
     },
     async (ctx) => {
-      const { filter = "all", limit = 20, offset = 0, organizationId } =
-        ctx.query ?? {};
+      const {
+        filter = "all",
+        limit = 20,
+        offset = 0,
+        organizationId,
+      } = ctx.query ?? {};
       const where: Where[] = [
         { field: "userId", value: ctx.context.session.user.id },
       ];

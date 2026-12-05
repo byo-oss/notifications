@@ -24,7 +24,9 @@ const MODEL = "pushSubscription";
  * `remove` and `touch` swallow database errors and log a fixed line: the text
  * of a database error can quote the row, and the row's endpoint is a credential.
  */
-export function adapterStore(getContext: () => AuthContext | undefined): PushStore {
+export function adapterStore(
+  getContext: () => AuthContext | undefined,
+): PushStore {
   const context = () => {
     const current = getContext();
     if (!current) {

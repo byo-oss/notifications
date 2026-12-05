@@ -19,6 +19,12 @@ import {
 } from "./delivery";
 import { INBOX_ERROR_CODES } from "./error-codes";
 import {
+  subscribeWebPush,
+  unsubscribeWebPush,
+  webPushStatus,
+} from "./push/endpoints";
+import { resolveWebPush, type WebPushOptions } from "./push/options";
+import {
   listNotifications,
   markAllRead,
   markRead,
@@ -27,12 +33,6 @@ import {
   processDeliveries,
   unreadCount,
 } from "./routes";
-import {
-  subscribeWebPush,
-  unsubscribeWebPush,
-  webPushStatus,
-} from "./push/endpoints";
-import { resolveWebPush, type WebPushOptions } from "./push/options";
 import { pushSchema, schema } from "./schema";
 
 /** Every table, including the one `webPush` adds, so `schema` can rename it. */
@@ -172,7 +172,9 @@ export const inbox = <Channel extends string = string>(
           // subscriptions made for a VAPID key we no longer hold are dead weight
           await context.adapter.deleteMany({
             model: "pushSubscription",
-            where: [{ field: "keyId", operator: "ne", value: await webPush.keyId() }],
+            where: [
+              { field: "keyId", operator: "ne", value: await webPush.keyId() },
+            ],
           });
         }
       : undefined,
@@ -232,7 +234,8 @@ export const inbox = <Channel extends string = string>(
       };
     },
     hooks: {
-      after: options.organizationCleanup === false ? [] : [organizationCleanupHook],
+      after:
+        options.organizationCleanup === false ? [] : [organizationCleanupHook],
     },
     $ERROR_CODES: INBOX_ERROR_CODES,
     options,
@@ -263,27 +266,6 @@ export const inbox = <Channel extends string = string>(
 };
 
 export {
-  type DeliveryContext,
-  type DeliveryRule,
-  type Duration,
-  type InboxChannel,
-  type ShouldDeliver,
-  type SweepResult,
-} from "./delivery";
-export { PermanentDeliveryError } from "./permanent";
-export { generateVapidKeys } from "./push/crypto";
-export { DEFAULT_PUSH_HOSTS } from "./push/hosts";
-export type { WebPushOptions } from "./push/options";
-export type {
-  PushPayload,
-} from "./push/payload";
-export type {
-  PushRequest,
-  PushResponse,
-  PushTransport,
-} from "./push/transport";
-export type { PushUrgency } from "./push/channel";
-export {
   type AuthWithContext,
   deleteMemberData,
   deleteOrganizationData,
@@ -292,6 +274,14 @@ export {
   type ExportNotificationsDataOptions,
   exportNotificationsData,
 } from "./data";
+export type {
+  DeliveryContext,
+  DeliveryRule,
+  Duration,
+  InboxChannel,
+  ShouldDeliver,
+  SweepResult,
+} from "./delivery";
 export { INBOX_ERROR_CODES } from "./error-codes";
 export {
   type DeliveryFailedEvent,
@@ -300,6 +290,17 @@ export {
   type NotificationsEvent,
   type NotificationsEventType,
 } from "./events";
+export { PermanentDeliveryError } from "./permanent";
+export type { PushUrgency } from "./push/channel";
+export { generateVapidKeys } from "./push/crypto";
+export { DEFAULT_PUSH_HOSTS } from "./push/hosts";
+export type { WebPushOptions } from "./push/options";
+export type { PushPayload } from "./push/payload";
+export type {
+  PushRequest,
+  PushResponse,
+  PushTransport,
+} from "./push/transport";
 export type {
   DeliveryStatus,
   Notification,

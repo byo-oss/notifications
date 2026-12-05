@@ -7,7 +7,7 @@ import {
   type InboxChannel,
   touchPresence,
 } from "./delivery";
-import { inbox, type InboxOptions, PermanentDeliveryError } from "./index";
+import { type InboxOptions, inbox, PermanentDeliveryError } from "./index";
 import type { NotificationDelivery } from "./schema";
 import {
   createTestAuth,
@@ -120,7 +120,11 @@ describe("email if unread", () => {
     advance(3 * MINUTE);
 
     await auth.api.notify({
-      body: { userId: alice.user.id, type: "billing.payment_failed", title: "x" },
+      body: {
+        userId: alice.user.id,
+        type: "billing.payment_failed",
+        title: "x",
+      },
     });
     expect(await auth.api.processDeliveries({})).toMatchObject({ sent: 1 });
     expect(email.sent).toHaveLength(1);
@@ -133,7 +137,11 @@ describe("email if unread", () => {
     await auth.api.unreadCount({ headers: alice.headers, query: {} });
 
     const { notifications } = await auth.api.notify({
-      body: { userId: alice.user.id, type: "billing.payment_failed", title: "x" },
+      body: {
+        userId: alice.user.id,
+        type: "billing.payment_failed",
+        title: "x",
+      },
     });
     advance(5 * MINUTE);
     await auth.api.markRead({
@@ -159,7 +167,11 @@ describe("email if unread", () => {
     await auth.api.unreadCount({ headers: alice.headers, query: {} });
 
     const { notifications } = await auth.api.notify({
-      body: { userId: alice.user.id, type: "billing.payment_failed", title: "x" },
+      body: {
+        userId: alice.user.id,
+        type: "billing.payment_failed",
+        title: "x",
+      },
     });
     await auth.api.markSeen({
       headers: alice.headers,
@@ -174,7 +186,7 @@ describe("email if unread", () => {
     ]);
   });
 
-  it("leaves types without a route in-app only, and falls back to \"*\"", async () => {
+  it('leaves types without a route in-app only, and falls back to "*"', async () => {
     const email = fakeChannel();
     const auth = createTestAuth({
       channels: { email: email.channel },
@@ -217,7 +229,11 @@ describe("email if unread", () => {
       channels: { email: email.channel },
       routes: {
         digestable: [
-          { channel: "email", ifUnreadAfter: { minutes: 15 }, sendNowIfAway: false },
+          {
+            channel: "email",
+            ifUnreadAfter: { minutes: 15 },
+            sendNowIfAway: false,
+          },
         ],
       },
     });
@@ -236,7 +252,11 @@ describe("email if unread", () => {
     const auth = createTestAuth(options);
     const alice = await signUpUser(auth, "alice@example.com");
     await auth.api.notify({
-      body: { userId: alice.user.id, type: "billing.payment_failed", title: "x" },
+      body: {
+        userId: alice.user.id,
+        type: "billing.payment_failed",
+        title: "x",
+      },
     });
 
     expect(await auth.api.processDeliveries({})).toMatchObject({ skipped: 1 });
@@ -262,7 +282,11 @@ describe("email if unread", () => {
     tasks.length = 0;
 
     await auth.api.notify({
-      body: { userId: alice.user.id, type: "billing.payment_failed", title: "x" },
+      body: {
+        userId: alice.user.id,
+        type: "billing.payment_failed",
+        title: "x",
+      },
     });
     await Promise.all(tasks);
     expect(email.sent).toHaveLength(1);
@@ -281,7 +305,11 @@ describe("cancelIfRead and throttle", () => {
     });
     const alice = await signUpUser(auth, "alice@example.com");
     const { notifications } = await auth.api.notify({
-      body: { userId: alice.user.id, type: "account.password_changed", title: "x" },
+      body: {
+        userId: alice.user.id,
+        type: "account.password_changed",
+        title: "x",
+      },
     });
     await auth.api.markRead({
       headers: alice.headers,
@@ -299,7 +327,9 @@ describe("cancelIfRead and throttle", () => {
       shouldDeliver: () => false,
     });
     const alice = await signUpUser(auth, "alice@example.com");
-    await auth.api.notify({ body: { userId: alice.user.id, type: "x", title: "x" } });
+    await auth.api.notify({
+      body: { userId: alice.user.id, type: "x", title: "x" },
+    });
     expect(await auth.api.processDeliveries({})).toMatchObject({ skipped: 1 });
   });
 
@@ -325,7 +355,10 @@ describe("cancelIfRead and throttle", () => {
       sent: 2,
       skipped: 2,
     });
-    expect(email.sent.map((s) => s.notification.title).sort()).toEqual(["a", "d"]);
+    expect(email.sent.map((s) => s.notification.title).sort()).toEqual([
+      "a",
+      "d",
+    ]);
     expect(
       (await deliveries(auth)).filter((d) => d.detail === "throttled"),
     ).toHaveLength(2);
@@ -356,7 +389,9 @@ describe("cancelIfRead and throttle", () => {
       headers: alice.headers,
       body: { id: first.notifications[0]!.id },
     });
-    await auth.api.notify({ body: { userId: alice.user.id, type: "x", title: "b" } });
+    await auth.api.notify({
+      body: { userId: alice.user.id, type: "x", title: "b" },
+    });
     expect(await auth.api.processDeliveries({})).toMatchObject({
       sent: 1,
       skipped: 1,
@@ -371,7 +406,11 @@ describe("processDeliveries", () => {
     const auth = createTestAuth(options);
     const alice = await signUpUser(auth, "alice@example.com");
     await auth.api.notify({
-      body: { userId: alice.user.id, type: "billing.payment_failed", title: "x" },
+      body: {
+        userId: alice.user.id,
+        type: "billing.payment_failed",
+        title: "x",
+      },
     });
 
     const results = await Promise.all([
@@ -450,7 +489,11 @@ describe("processDeliveries", () => {
     const auth = createTestAuth(options);
     const alice = await signUpUser(auth, "alice@example.com");
     await auth.api.notify({
-      body: { userId: alice.user.id, type: "billing.payment_failed", title: "x" },
+      body: {
+        userId: alice.user.id,
+        type: "billing.payment_failed",
+        title: "x",
+      },
     });
     const ctx = await auth.$context;
     const [row] = await deliveries(auth);
@@ -474,7 +517,11 @@ describe("processDeliveries", () => {
     const auth = createTestAuth(options);
     const alice = await signUpUser(auth, "alice@example.com");
     await auth.api.notify({
-      body: { userId: alice.user.id, type: "billing.payment_failed", title: "x" },
+      body: {
+        userId: alice.user.id,
+        type: "billing.payment_failed",
+        title: "x",
+      },
     });
     const ctx = await auth.$context;
     const [row] = await deliveries(auth);
@@ -783,7 +830,9 @@ describe("options", () => {
     const alice = await signUpUser(auth, "alice@example.com");
     await auth.api.unreadCount({ headers: alice.headers, query: {} });
     const ctx = await auth.$context;
-    expect(await ctx.adapter.findMany({ model: "inboxPresence" })).toHaveLength(0);
+    expect(await ctx.adapter.findMany({ model: "inboxPresence" })).toHaveLength(
+      0,
+    );
   });
 
   describe("touchPresence with a concurrent first write", () => {
@@ -820,7 +869,9 @@ describe("options", () => {
           throw duplicateKey();
         },
       });
-      await expect(touchPresence(raced, alice.user.id, at(5))).resolves.toBeUndefined();
+      await expect(
+        touchPresence(raced, alice.user.id, at(5)),
+      ).resolves.toBeUndefined();
 
       const rows = await ctx.adapter.findMany<{ lastSeenAt: Date }>({
         model: "inboxPresence",
@@ -857,10 +908,12 @@ describe("options", () => {
       const ctx = await authContext(auth);
       await touchPresence(ctx, alice.user.id, at(0));
       // a read taken at T0, before a newer write lands at T5
-      const stale = await ctx.adapter.findOne<{ id: string; lastSeenAt: Date }>({
-        model: "inboxPresence",
-        where: [{ field: "userId", value: alice.user.id }],
-      });
+      const stale = await ctx.adapter.findOne<{ id: string; lastSeenAt: Date }>(
+        {
+          model: "inboxPresence",
+          where: [{ field: "userId", value: alice.user.id }],
+        },
+      );
       await touchPresence(ctx, alice.user.id, at(5));
 
       const behind = withAdapter(ctx, { findOne: async () => stale });
