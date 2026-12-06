@@ -7,8 +7,6 @@ order: 3
 
 Each section covers one change. Read the sections between your current version and the latest. The default docs describe the latest published release. Sections marked next describe main, which isn't published yet.
 
-<Next>
-
 ## 0.15
 
 Nothing to change for an app that doesn't pass `types`, unless it allowlists or classifies plugin routes (below), though the `plugin.schema` type changes and two endpoints are always registered. Passing `types` turns on [preferences](/docs/notifications/preferences) and changes two behaviours, below.
@@ -22,8 +20,6 @@ Nothing to change for an app that doesn't pass `types`, unless it allowlists or 
 - **`plugin.schema` type.** Its type is now the base tables plus optional `pushSubscription?` and `notificationPreference?`. It used to be a union of the full and base shapes. Code that reads `plugin.schema.pushSubscription` now has to handle `undefined`.
 - **Fix.** The schema merge no longer changes the plugin's shared schema object when you rename tables or fields with `schema`.
 - **Uninstall.** Drop `notificationPreference` too if you used `types`. See [Uninstall](/docs/notifications/uninstall).
-
-</Next>
 
 ## 0.14
 

@@ -369,7 +369,7 @@ export const NotificationSettings = () => <NotificationPreferences client={authC
 
 **Cost.** With `types`, each `notify` runs one extra read for in-app opt-outs, in chunks of 90, and each delivery batch reads its preference rows once. Nothing changes without `types`.
 
-The `@byo-oss/support/notifications` and `@byo-oss/entitlements/notifications` bridges supply catalogs and event handlers for these types. See [the docs page](https://byo.dev/docs/notifications/preferences).
+Bridges that supply catalogs and event handlers for support and entitlements (`@byo-oss/support/notifications`, `@byo-oss/entitlements/notifications`) are planned for those packages' next releases. See [the docs page](https://byo.dev/docs/notifications/preferences).
 
 ## Web push
 

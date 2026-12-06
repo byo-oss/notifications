@@ -71,8 +71,6 @@ Query: an optional `organizationId`.
 Returns `{ count }`.
 
 
-<Next>
-
 ## Preference endpoints
 
 Two more own-row endpoints. They are always registered, and without `types` they answer `PREFERENCES_DISABLED`. See [Preferences](/docs/notifications/preferences).
@@ -84,8 +82,6 @@ Two more own-row endpoints. They are always registered, and without `types` they
 ### `auth.api.setNotificationPreference`
 
 `POST /inbox/preferences/set` with `body: { type, channel, enabled }`. Returns `{ type, channel, enabled }`. Errors, all HTTP 400: `PREFERENCES_DISABLED`, `UNKNOWN_NOTIFICATION_TYPE`, `UNKNOWN_CHANNEL`, `REQUIRED_NOTIFICATION_TYPE`. The client plugin wraps them as `authClient.getNotificationPreferences()` and `authClient.setNotificationPreference(input)`.
-
-</Next>
 
 ## Web push endpoints
 
@@ -118,14 +114,10 @@ These are functions, not endpoints. Use them in your own scripts and hooks.
 | `deleteMemberData(auth, { userId, organizationId })` | Deletes one member's notifications in one org. Returns `{ notifications }` |
 | `exportNotificationsData(auth, { organizationId?, cursor?, limit? })` | One page (500 by default) of notifications, each with its `deliveries` and the user's `userEmail`, as plain JSON with ISO dates. Returns `{ notifications, cursor }`. Pass `cursor` back until it's `null` |
 
-<Next>
-
 | Function | Description |
 |----------|-------------|
 | `exportNotificationPreferencesData(auth, { cursor?, limit? })` | One page (500 by default) of stored opt-outs, each `{ userId, userEmail, type, channel, createdAt }`, as plain JSON. Returns `{ preferences, cursor }`. Pass `cursor` back until it's `null`. Pages are an offset over `id`. Not available per organization, because preferences belong to users. Throws without `types` |
 | `deleteNotificationPreferences(auth, { type })` | Deletes every user's preference rows for a type that left the catalog. Returns `{ deleted }`. Throws for a catalogued type, and without `types` |
-
-</Next>
 
 The plugin also declares `byo` hooks, so [`@byo-oss/core`](https://github.com/byo-oss/core) reaches it. `sweepAll(auth)` runs the same sweep as `processDeliveries`, so one cron route for every BYO plugin can replace the `processDeliveries` call. Core's `deleteOrganizationData` and `deleteMemberData` call the functions above. With `organizationCleanup: false` only the sweep is declared.
 

@@ -72,9 +72,6 @@ Only with the [`webPush`](/docs/notifications/push) option. One row per browser 
 
 On MySQL and MSSQL a unique string column is `varchar(255)`, which can be shorter than a Windows push endpoint.
 
-
-<Next>
-
 ## notificationPreference
 
 Only with the [`types`](/docs/notifications/preferences) option. One row per opt-out: a user turned a type off on a channel. There is no `enabled` column. A user with no row gets everything, and turning a channel back on deletes the row. The auth config your migration CLI reads must set `types` too, or the generated migration leaves this table out.
@@ -91,8 +88,6 @@ A unique index covers `(userId, type, channel)`.
 
 The public type of `plugin.schema` now has the optional tables `pushSubscription?` and `notificationPreference?` next to the base tables. If you read `schema` in your own code, don't assume the table is there.
 
-</Next>
-
 ## Deleting users
 
 Deleting a user removes their rows. On SQL databases this happens through the foreign keys.
@@ -101,7 +96,7 @@ Every reference declares `onDelete: "cascade"`: `notification.userId`, `notifica
 
 On adapters without foreign keys (memory, MongoDB), the plugin removes the rows through a user-delete hook.
 
-<Next>With `types`, `notificationPreference.userId` cascades too, and the hook removes those rows as well.</Next>
+With `types`, `notificationPreference.userId` cascades too, and the hook removes those rows as well.
 
 
 With `webPush`, `pushSubscription.userId` cascades too, and the hook removes those rows as well.
