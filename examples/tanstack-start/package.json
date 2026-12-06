@@ -20,9 +20,6 @@
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
-  "overrides": {
-    "@byo-oss/notifications": "file:./.tarballs/byo-oss-notifications-0.15.0.tgz"
-  },
   "devDependencies": {
     "@e2e-dev/web": "^0.15.0",
     "@types/better-sqlite3": "^7.6.11",
