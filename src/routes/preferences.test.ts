@@ -187,7 +187,7 @@ describe("setNotificationPreference", () => {
     ).toBe(false);
   });
 
-  it("emits no events for set or reset (D-9)", async () => {
+  it("emits no events for set or reset", async () => {
     const events: unknown[] = [];
     const { alice, set } = await setup({
       onEvent: (e: unknown) => events.push(e),
