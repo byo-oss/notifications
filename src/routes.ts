@@ -29,7 +29,7 @@ export type ResolvedInboxOptions = ResolvedDeliveryOptions & {
 const notifyBodySchema = z
   .object({
     userId: z.string().min(1).optional(),
-    organizationId: z.string().min(1).optional(),
+    organizationId: z.string().optional(),
     roles: z.array(z.string()).optional(),
     excludeUserIds: z.array(z.string()).optional(),
     type: z.string(),
@@ -38,12 +38,9 @@ const notifyBodySchema = z
     href: z.string().optional(),
     data: z.record(z.string(), z.unknown()).optional(),
   })
-  .refine(
-    (body) => body.userId !== undefined || body.organizationId !== undefined,
-    {
-      message: INBOX_ERROR_CODES.USER_OR_ORGANIZATION_REQUIRED.message,
-    },
-  )
+  .refine((body) => body.userId !== undefined || !!body.organizationId, {
+    message: INBOX_ERROR_CODES.USER_OR_ORGANIZATION_REQUIRED.message,
+  })
   .refine(
     (body) =>
       body.userId === undefined ||
@@ -122,7 +119,7 @@ export const notify = (options: ResolvedInboxOptions) =>
         return created(notifications);
       };
 
-      if (organizationId === undefined) {
+      if (!organizationId) {
         return createForAllowed([userId!]);
       }
 
@@ -178,7 +175,7 @@ export const notify = (options: ResolvedInboxOptions) =>
       const targets = members.filter(
         (member) =>
           !excluded.has(member.userId) &&
-          (!roles?.length ||
+          (roles === undefined ||
             member.role
               .split(",")
               .map((r) => r.trim())

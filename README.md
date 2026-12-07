@@ -702,7 +702,7 @@ index("notification_created_idx").on(table.createdAt)
 
 ## Upgrading to 0.15.1
 
-**Fixed.** `notify` rejects an empty `userId`; before, `userId: ""` with an `organizationId` notified every member of the organization. An empty `organizationId` is now rejected too; before, it was treated as no organization.
+**Security.** [GHSA-r9qp-g72j-h78j](https://github.com/byo-oss/notifications/security/advisories/GHSA-r9qp-g72j-h78j). `notify` with an empty `userId` (`""`) and an `organizationId` created a notification for every member of the organization, or every member matching `roles`, and queued their email and push deliveries too. `roles: []` did the same: it notified every member instead of nobody. Both affect `@byo-oss/notifications` 0.7.0 through 0.15.0 and its earlier name, `better-inbox`, 0.1.0 through 0.6.0. `notify` now rejects an empty `userId` with a 400 validation error, and `roles: []` matches nobody and returns `{ count: 0, notifications: [] }`. Omit `roles` to notify everyone. Check that your code never passes an empty id or an empty `roles` array from a variable that can be blank. An unset `userId` with an `organizationId` still notifies every member by design, so check optional ids before you call `notify`.
 
 ## Upgrading to 0.15
 
