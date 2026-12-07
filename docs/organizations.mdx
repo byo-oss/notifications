@@ -28,6 +28,8 @@ await auth.api.notify({
 
 To leave out the member who caused the event, pass `excludeUserIds`. If `roles` and `excludeUserIds` leave nobody, `notify` returns `{ count: 0, notifications: [] }`. An organization with no members at all still throws.
 
+`roles: []` matches nobody and returns the same empty result; leave `roles` out to notify every member. An empty `userId` is rejected with a 400, so a blank id never falls through to the whole organization. Check optional ids before you call `notify`.
+
 ```ts title="app/actions/comments.ts"
 import { auth } from "../../lib/auth";
 
