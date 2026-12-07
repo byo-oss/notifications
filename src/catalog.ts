@@ -31,7 +31,7 @@ export type ResolvedTypeEntry = {
 const PREFIX = "[@byo-oss/notifications]";
 
 /**
- * Validates the catalog and merges each entry's rules with `routes` (D-2).
+ * Validates the catalog and merges each entry's rules with `routes`.
  * `routes["*"]` never applies to a catalog type.
  */
 export const resolveCatalog = (
