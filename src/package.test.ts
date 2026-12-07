@@ -13,8 +13,8 @@ describe("package.json", () => {
     peerDependenciesMeta?: Record<string, { optional?: boolean }>;
   };
 
-  it("is 0.15 on the better-auth 1.7.16 baseline", () => {
-    expect(pkg.version).toBe("0.15.0");
+  it("is 0.15.1 on the better-auth 1.7.16 baseline", () => {
+    expect(pkg.version).toBe("0.15.1");
     expect(pkg.peerDependencies?.["better-auth"]).toBe("^1.7.16");
     // emit imports @better-auth/core/context at runtime
     expect(pkg.peerDependencies?.["@better-auth/core"]).toBe("^1.7.16");
@@ -39,6 +39,15 @@ describe("package.json", () => {
       require: "./dist/mailer.cjs",
     });
   });
+
+  it.each(["README.md", "docs/upgrading.mdx", "llms.txt"])(
+    "%s has the 0.15.1 security notes",
+    (file) => {
+      const text = read(file);
+      expect(text).toContain("0.15.1");
+      expect(text).toContain("GHSA-r9qp-g72j-h78j");
+    },
+  );
 
   it.each(["README.md", "docs/upgrading.mdx"])(
     "%s has the 0.14 upgrade notes",

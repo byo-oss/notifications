@@ -7,6 +7,14 @@ order: 3
 
 Each section covers one change. Read the sections between your current version and the latest. The default docs describe the latest published release. Sections marked next describe main, which isn't published yet.
 
+<Next>
+
+## 0.15.1
+
+- **Security.** [GHSA-r9qp-g72j-h78j](https://github.com/byo-oss/notifications/security/advisories/GHSA-r9qp-g72j-h78j). `notify` with an empty `userId` (`""`) and an `organizationId` created a notification for every member of the organization, or every member matching `roles`, and queued their email and push deliveries too. `roles: []` did the same: it notified every member instead of nobody. Both affect `@byo-oss/notifications` 0.7.0 through 0.15.0 and its earlier name, `better-inbox`, 0.1.0 through 0.6.0. `notify` now rejects an empty `userId` with a 400 validation error, and `roles: []` matches nobody and returns `{ count: 0, notifications: [] }`. Omit `roles` to notify everyone. Check that your code never passes an empty id or an empty `roles` array from a variable that can be blank. An unset `userId` with an `organizationId` still notifies every member by design, so check optional ids before you call `notify`.
+
+</Next>
+
 ## 0.15
 
 Nothing to change for an app that doesn't pass `types`, unless it allowlists or classifies plugin routes (below), though the `plugin.schema` type changes and two endpoints are always registered. Passing `types` turns on [preferences](/docs/notifications/preferences) and changes two behaviours, below.

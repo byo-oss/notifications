@@ -145,6 +145,79 @@ describe("org fan-out", () => {
     ).rejects.toThrow(/only apply to organization fan-out/);
   });
 
+  it("rejects an empty userId instead of notifying the whole organization", async () => {
+    const { auth, alice, bob, carol, org } = await setupOrg();
+
+    await expect(
+      auth.api.notify({
+        body: { userId: "", organizationId: org.id, type: "t", title: "x" },
+      }),
+    ).rejects.toMatchObject({
+      status: 400,
+      message: expect.stringContaining("userId"),
+    });
+    await expect(
+      auth.api.notify({ body: { userId: "", type: "t", title: "x" } }),
+    ).rejects.toMatchObject({
+      status: 400,
+      message: expect.stringContaining("userId"),
+    });
+
+    for (const member of [alice, bob, carol]) {
+      const list = await auth.api.listNotifications({
+        headers: member.headers,
+        query: {},
+      });
+      expect(list.notifications).toHaveLength(0);
+    }
+  });
+
+  it("notifies nobody for roles: [] instead of every member", async () => {
+    const { auth, alice, bob, carol, org } = await setupOrg();
+
+    const res = await auth.api.notify({
+      body: { organizationId: org.id, roles: [], type: "t", title: "x" },
+    });
+    expect(res).toEqual({ count: 0, notifications: [] });
+
+    for (const member of [alice, bob, carol]) {
+      const list = await auth.api.listNotifications({
+        headers: member.headers,
+        query: {},
+      });
+      expect(list.notifications).toHaveLength(0);
+    }
+  });
+
+  it("treats an empty organizationId with a userId as no organization", async () => {
+    const { auth, alice, bob, carol } = await setupOrg();
+
+    const res = await auth.api.notify({
+      body: {
+        userId: alice.user.id,
+        organizationId: "",
+        type: "t",
+        title: "x",
+      },
+    });
+    expect(res.count).toBe(1);
+
+    const list = await auth.api.listNotifications({
+      headers: alice.headers,
+      query: {},
+    });
+    expect(list.notifications).toHaveLength(1);
+    expect(list.notifications[0]?.userId).toBe(alice.user.id);
+    expect(list.notifications[0]?.organizationId).toBeUndefined();
+    for (const member of [bob, carol]) {
+      const other = await auth.api.listNotifications({
+        headers: member.headers,
+        query: {},
+      });
+      expect(other.notifications).toHaveLength(0);
+    }
+  });
+
   it("returns count 0 when roles leave no members", async () => {
     const { auth, org } = await setupOrg();
 
