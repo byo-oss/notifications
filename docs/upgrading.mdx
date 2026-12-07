@@ -7,6 +7,10 @@ order: 3
 
 Each section covers one change. Read the sections between your current version and the latest. The default docs describe the latest published release. Sections marked next describe main, which isn't published yet.
 
+## 0.15.1
+
+- **Fixed.** `notify` rejects an empty `userId`; before, `userId: ""` with an `organizationId` notified every member of the organization. An empty `organizationId` is now rejected too; before, it was treated as no organization.
+
 ## 0.15
 
 Nothing to change for an app that doesn't pass `types`, unless it allowlists or classifies plugin routes (below), though the `plugin.schema` type changes and two endpoints are always registered. Passing `types` turns on [preferences](/docs/notifications/preferences) and changes two behaviours, below.

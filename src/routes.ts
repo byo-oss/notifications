@@ -28,8 +28,8 @@ export type ResolvedInboxOptions = ResolvedDeliveryOptions & {
 
 const notifyBodySchema = z
   .object({
-    userId: z.string().optional(),
-    organizationId: z.string().optional(),
+    userId: z.string().min(1).optional(),
+    organizationId: z.string().min(1).optional(),
     roles: z.array(z.string()).optional(),
     excludeUserIds: z.array(z.string()).optional(),
     type: z.string(),
@@ -38,12 +38,15 @@ const notifyBodySchema = z
     href: z.string().optional(),
     data: z.record(z.string(), z.unknown()).optional(),
   })
-  .refine((body) => !!body.userId || !!body.organizationId, {
-    message: INBOX_ERROR_CODES.USER_OR_ORGANIZATION_REQUIRED.message,
-  })
+  .refine(
+    (body) => body.userId !== undefined || body.organizationId !== undefined,
+    {
+      message: INBOX_ERROR_CODES.USER_OR_ORGANIZATION_REQUIRED.message,
+    },
+  )
   .refine(
     (body) =>
-      !body.userId ||
+      body.userId === undefined ||
       (body.roles === undefined && body.excludeUserIds === undefined),
     { message: INBOX_ERROR_CODES.FAN_OUT_OPTIONS_WITHOUT_USER.message },
   );
@@ -119,7 +122,7 @@ export const notify = (options: ResolvedInboxOptions) =>
         return created(notifications);
       };
 
-      if (!organizationId) {
+      if (organizationId === undefined) {
         return createForAllowed([userId!]);
       }
 
@@ -133,7 +136,7 @@ export const notify = (options: ResolvedInboxOptions) =>
         );
       }
 
-      if (userId) {
+      if (userId !== undefined) {
         const membership = await adapter.findOne<{ id: string }>({
           model: "member",
           where: [

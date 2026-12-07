@@ -700,6 +700,10 @@ index("notification_delivery_notification_idx").on(table.notificationId)
 index("notification_created_idx").on(table.createdAt)
 ```
 
+## Upgrading to 0.15.1
+
+**Fixed.** `notify` rejects an empty `userId`; before, `userId: ""` with an `organizationId` notified every member of the organization. An empty `organizationId` is now rejected too; before, it was treated as no organization.
+
 ## Upgrading to 0.15
 
 Nothing to change for an app that doesn't pass `types`, unless it allowlists or classifies plugin routes (below), though the `plugin.schema` type changes and two endpoints are always registered. With `types`, two behaviours change:

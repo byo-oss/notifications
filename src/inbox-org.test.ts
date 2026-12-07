@@ -145,6 +145,33 @@ describe("org fan-out", () => {
     ).rejects.toThrow(/only apply to organization fan-out/);
   });
 
+  it("rejects an empty userId instead of notifying the whole organization", async () => {
+    const { auth, alice, bob, carol, org } = await setupOrg();
+
+    await expect(
+      auth.api.notify({
+        body: { userId: "", organizationId: org.id, type: "t", title: "x" },
+      }),
+    ).rejects.toMatchObject({
+      status: 400,
+      message: expect.stringContaining("userId"),
+    });
+    await expect(
+      auth.api.notify({ body: { userId: "", type: "t", title: "x" } }),
+    ).rejects.toMatchObject({
+      status: 400,
+      message: expect.stringContaining("userId"),
+    });
+
+    for (const member of [alice, bob, carol]) {
+      const list = await auth.api.listNotifications({
+        headers: member.headers,
+        query: {},
+      });
+      expect(list.notifications).toHaveLength(0);
+    }
+  });
+
   it("returns count 0 when roles leave no members", async () => {
     const { auth, org } = await setupOrg();
 
