@@ -14,7 +14,23 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: "chore(deps)"
+    # majors of these are deliberate migrations, not routine bumps:
+    # @types/node must track the minimum supported Node (engines >=20), TypeScript majors are a project.
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
     groups:
+      # better-auth plugins and the @byo-oss siblings are built against each other: bump them together, reviewed together
+      better-auth:
+        patterns:
+          - "better-auth"
+          - "@better-auth/*"
+          - "better-call"
+      byo-packages:
+        patterns:
+          - "@byo-oss/*"
       minor-and-patch:
         update-types:
           - minor
