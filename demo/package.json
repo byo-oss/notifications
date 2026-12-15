@@ -10,7 +10,7 @@
     "seed": "node seed.ts"
   },
   "dependencies": {
-    "better-auth": "^1.6.23",
+    "better-auth": "^1.7.16",
     "@byo-oss/notifications": "file:..",
     "better-sqlite3": "^11.10.0",
     "next": "^15.5.0",
